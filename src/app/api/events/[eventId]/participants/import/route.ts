@@ -1,10 +1,12 @@
 import { requireHost } from "@/lib/auth/authorization";
 import { AppError, toErrorResponse } from "@/lib/errors";
+import { assertSameOrigin } from "@/lib/security/csrf";
 import { importParticipants, previewParticipantImport } from "@/server/services/participant.service";
 
 /** multipart/form-data with a `file` field. Add `?preview=1` to validate without writing. */
 export async function POST(req: Request, ctx: { params: Promise<{ eventId: string }> }) {
   try {
+    assertSameOrigin(req);
     const { eventId } = await ctx.params;
     const user = await requireHost();
     const file = (await req.formData()).get("file");

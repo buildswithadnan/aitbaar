@@ -32,8 +32,8 @@ Object layout: `certificate-templates/{id}.{ext}` and `certificates/{eventId}/{c
    production URL. Use a fresh `BETTER_AUTH_SECRET`.
 3. Run migrations against production once per release: `DIRECT_DATABASE_URL=… npm run db:deploy`.
 4. Create the first admin: `ADMIN_EMAIL=… ADMIN_NAME=… ADMIN_PASSWORD=… npm run admin:create`.
-5. Leave `ALLOW_REGISTRATION=false`. Configure SMTP (`EMAIL_SERVER_*`); in production a missing SMTP host makes
-   OTP and password reset fail instead of silently logging codes.
+5. Organizer sign-up is open by default; set `ALLOW_REGISTRATION=false` to close it. Configure SMTP (`EMAIL_SERVER_*`); in
+   production a missing SMTP host makes OTP and password reset fail instead of silently logging codes.
 
 ## Production checklist
 

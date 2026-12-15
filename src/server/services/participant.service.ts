@@ -142,7 +142,7 @@ export async function importParticipants(actor: Actor, eventId: string, csvText:
 export async function listParticipants(
   actor: Actor,
   eventId: string,
-  opts: { q?: string; page?: number; pageSize?: number } = {},
+  opts: { q?: string; filter?: "all" | "present" | "absent"; page?: number; pageSize?: number } = {},
 ) {
   await assertEventAccess(actor, eventId);
   const pageSize = opts.pageSize ?? 25;
@@ -150,18 +150,24 @@ export async function listParticipants(
   const q = opts.q?.trim();
   const where: Prisma.RegistrationWhereInput = {
     eventId,
+    ...(opts.filter === "present" ? { participant: { attendances: { some: { eventId } } } } : {}),
+    ...(opts.filter === "absent" ? { participant: { attendances: { none: { eventId } } } } : {}),
     ...(q
       ? {
-          OR: [
-            { participant: { name: { contains: q, mode: "insensitive" } } },
-            { participant: { email: { contains: q.toLowerCase() } } },
-            { participant: { organization: { contains: q, mode: "insensitive" } } },
-            { registrationId: { contains: q, mode: "insensitive" } },
+          AND: [
+            {
+              OR: [
+                { participant: { name: { contains: q, mode: "insensitive" } } },
+                { participant: { email: { contains: q.toLowerCase() } } },
+                { participant: { organization: { contains: q, mode: "insensitive" } } },
+                { registrationId: { contains: q, mode: "insensitive" } },
+              ],
+            },
           ],
         }
       : {}),
   };
-  const [total, items] = await Promise.all([
+  const [total, regs] = await Promise.all([
     db.registration.count({ where }),
     db.registration.findMany({
       where,
@@ -171,6 +177,12 @@ export async function listParticipants(
       include: { participant: true },
     }),
   ]);
+  const present = await db.attendance.findMany({
+    where: { eventId, participantId: { in: regs.map((r) => r.participantId) } },
+    select: { participantId: true },
+  });
+  const presentIds = new Set(present.map((a) => a.participantId));
+  const items = regs.map((r) => ({ ...r, present: presentIds.has(r.participantId) }));
   return { total, page, pageSize, items };
 }
 

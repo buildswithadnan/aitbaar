@@ -52,11 +52,19 @@ export function LoginForm() {
       <Button type="submit" className="w-full" disabled={pending}>
         {pending ? "Signing in…" : "Sign in"}
       </Button>
-      <p className="text-center text-sm text-muted">
-        <Link href="/auth/forgot-password" className="font-medium text-brand underline">
-          Forgot your password?
-        </Link>
-      </p>
+      <div className="space-y-2 text-center text-sm text-muted">
+        <p>
+          <Link href="/auth/forgot-password" className="font-medium text-brand underline">
+            Forgot your password?
+          </Link>
+        </p>
+        <p>
+          New organizer?{" "}
+          <Link href="/auth/register" className="font-medium text-brand underline">
+            Create an account
+          </Link>
+        </p>
+      </div>
     </form>
   );
 }

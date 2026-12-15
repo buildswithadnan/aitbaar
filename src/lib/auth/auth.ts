@@ -43,14 +43,18 @@ export const auth = betterAuth({
     cookieCache: { enabled: false },
   },
   advanced: {
+    // Explicit, so CSRF/origin protection never depends on NODE_ENV (Better Auth disables it by default under test).
+    disableCSRFCheck: false,
+    disableOriginCheck: false,
     useSecureCookies: process.env.NODE_ENV === "production",
     defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
   },
   rateLimit: { enabled: true, storage: "database", window: 60, max: 30 },
   hooks: {
-    // Public sign-up is closed unless explicitly enabled. It can only ever create HOST users.
+    // Organizer sign-up is open by default and can be switched off with ALLOW_REGISTRATION=false.
+    // It can only ever create HOST users; the platform ADMIN is created with `npm run admin:create`.
     before: createAuthMiddleware(async (ctx) => {
-      if (ctx.path === "/sign-up/email" && process.env.ALLOW_REGISTRATION !== "true") {
+      if (ctx.path === "/sign-up/email" && process.env.ALLOW_REGISTRATION === "false") {
         throw new APIError("FORBIDDEN", { message: "Registration is disabled." });
       }
     }),

@@ -38,7 +38,7 @@ Optional development data (refuses to run in production): `npm run db:seed`.
 | `STORAGE_ENDPOINT`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_BUCKET`, `STORAGE_REGION` | S3-compatible storage |
 | `STORAGE_PUBLIC_URL` | Optional public bucket URL. If unset, template images are served through `/api/files/*` |
 | `EMAIL_SERVER_*`, `EMAIL_FROM` | SMTP for OTP codes and password reset. In development without SMTP, emails are logged to the server console |
-| `ALLOW_REGISTRATION` | `true` enables `/auth/register` (creates `HOST` users only). Default `false` |
+| `ALLOW_REGISTRATION` | Organizer (HOST) sign-up at `/auth/register`. Open by default; set to `false` to close it |
 | `REQUIRE_EMAIL_VERIFICATION` | `true` requires verified email before sign-in |
 
 Secrets are never exposed through `NEXT_PUBLIC_*`.
@@ -49,7 +49,7 @@ Secrets are never exposed through `NEXT_PUBLIC_*`.
 | --- | --- |
 | `npm run dev` / `build` / `start` | Next.js |
 | `npm run typecheck` / `lint` | Static checks |
-| `npm test` | Unit tests plus integration tests (integration tests use the database in `DATABASE_URL` and clean up after themselves) |
+| `npm test` | Unit tests (validation, CSV, state transitions, auto-fit, PDF rendering, CSRF) and integration tests (acceptance scenario, auth over HTTP, organizer/admin boundaries, admin queries). Integration tests run against the database in `DATABASE_URL`, create only uniquely named records, and delete them afterwards, so point `DATABASE_URL` at a development branch rather than production data. There are no browser (E2E) tests yet |
 | `npm run db:deploy` / `db:migrate` | Apply / create migrations |
 | `npm run admin:create` | Create or update the first admin from env vars |
 

@@ -173,17 +173,25 @@ export async function updateCertificateSettings(
 
 export async function getDashboardSummary(actor: Actor) {
   const scope: Prisma.EventWhereInput = actor.role === "ADMIN" ? {} : { createdById: actor.id };
-  const [events, participants, attendance, certificates, recent] = await Promise.all([
+  const templateScope = actor.role === "ADMIN" ? {} : { createdById: actor.id };
+  const [events, participants, attendance, certificates, templates, recent, live] = await Promise.all([
     db.event.count({ where: scope }),
     db.registration.count({ where: { event: scope } }),
     db.attendance.count({ where: { event: scope } }),
     db.certificate.count({ where: { event: scope } }),
+    db.certificateTemplate.count({ where: templateScope }),
     db.event.findMany({
       where: scope,
       orderBy: { createdAt: "desc" },
       take: 6,
       include: { _count: { select: { registrations: true, attendances: true, certificates: true } } },
     }),
+    db.event.findMany({
+      where: { ...scope, attendanceStatus: "OPEN" },
+      orderBy: { date: "desc" },
+      take: 5,
+      include: { _count: { select: { registrations: true, attendances: true } } },
+    }),
   ]);
-  return { events, participants, attendance, certificates, recent };
+  return { events, participants, attendance, certificates, templates, recent, live };
 }

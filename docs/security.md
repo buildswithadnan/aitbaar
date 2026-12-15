@@ -13,7 +13,7 @@
 | Privacy | Public verification returns name, event, type, date and certificate ID only. Never email, phone or internal IDs |
 | Audit | `AuditLog` is append-only; no UI or API edits or deletes it |
 | Headers | CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy |
-| CSRF | Server Actions enforce same-origin checks. JSON route handlers rely on `SameSite=Lax` cookies and are not callable cross-site with credentials |
+| CSRF | Three layers. Session cookies are `httpOnly` and `SameSite=Lax`. Server Actions enforce Next.js same-origin checks. Better Auth's origin and CSRF checks are enabled explicitly (`disableOriginCheck: false`, `disableCSRFCheck: false`) because its default turns them off when `NODE_ENV=test`. Every cookie-authenticated mutating route handler calls `assertSameOrigin` (`src/lib/security/csrf.ts`), which rejects a foreign `Origin` or `Sec-Fetch-Site: cross-site` with 403 |
 | CSV | Size and row caps, formula-injection neutralised on export |
 
 Known limits:

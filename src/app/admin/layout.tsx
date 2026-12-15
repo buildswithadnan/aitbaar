@@ -1,14 +1,16 @@
 import Link from "next/link";
+import { CalendarDays, FileBadge2, History, ImageIcon, LayoutDashboard, UsersRound } from "lucide-react";
 import { requirePageUser } from "@/lib/auth/authorization";
 import { Badge, Brand } from "@/components/ui";
 import { SignOutButton } from "@/features/auth/forms";
 
 const NAV = [
-  { href: "/admin", label: "Dashboard" },
-  { href: "/admin/events", label: "Events" },
-  { href: "/admin/templates", label: "Templates" },
-  { href: "/admin/certificates", label: "Certificates" },
-  { href: "/admin/audit-logs", label: "Audit logs", adminOnly: true },
+  { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/admin/events", label: "Events", icon: CalendarDays },
+  { href: "/admin/templates", label: "Templates", icon: ImageIcon },
+  { href: "/admin/certificates", label: "Certificates", icon: FileBadge2 },
+  { href: "/admin/organizers", label: "Organizers", icon: UsersRound, adminOnly: true },
+  { href: "/admin/audit-logs", label: "Audit logs", icon: History, adminOnly: true },
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -25,8 +27,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <Link
               key={n.href}
               href={n.href}
-              className="rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap text-ink hover:bg-white"
+              className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap text-ink hover:bg-white"
             >
+              <n.icon className="size-4 text-muted" aria-hidden />
               {n.label}
             </Link>
           ))}
@@ -35,7 +38,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <p className="truncate font-medium">{user.name}</p>
           <p className="truncate text-xs text-muted">{user.email}</p>
           <div className="mt-2 mb-2">
-            <Badge tone="brand">{user.role}</Badge>
+            <Badge tone="brand">{user.role === "ADMIN" ? "Platform admin" : "Organizer"}</Badge>
           </div>
           <SignOutButton />
         </div>

@@ -1,5 +1,6 @@
 import { requireHost } from "@/lib/auth/authorization";
 import { toErrorResponse } from "@/lib/errors";
+import { assertSameOrigin } from "@/lib/security/csrf";
 import { createEvent, listEvents } from "@/server/services/event.service";
 
 export async function GET(req: Request) {
@@ -18,6 +19,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    assertSameOrigin(req);
     const user = await requireHost();
     const event = await createEvent(user, await req.json().catch(() => ({})));
     return Response.json(event, { status: 201 });

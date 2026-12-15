@@ -6,9 +6,7 @@
 - Config: `src/lib/auth/auth.ts`. Handler: `/api/auth/*`. Client: `src/lib/auth/auth-client.ts`.
 - The role is read from the database on every request (`getCurrentUser`). `role` cannot be set by clients
   (`input: false`).
-- Public sign-up is **closed** unless `ALLOW_REGISTRATION=true`, and even then only creates `HOST` users. The
-  server rejects the sign-up call, not just the UI.
-- First admin: `ADMIN_EMAIL=… ADMIN_PASSWORD=… npm run admin:create` (idempotent).
+- Organizers sign up at `/auth/register` and are always created as `HOST`. Sign-up can be closed with `ALLOW_REGISTRATION=false`, and the server rejects the call when closed, not just the UI. Nobody can become `ADMIN` through sign-up.
 - Password reset (`/auth/forgot-password`, `/auth/reset-password`) and email verification
   (`REQUIRE_EMAIL_VERIFICATION=true`) send mail through SMTP. The reset request response is identical for known
   and unknown emails.
