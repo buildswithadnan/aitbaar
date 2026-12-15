@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Aitbaar
 
-## Getting Started
+**Participation you can trust.** A Zeppelin Labs product.
 
-First, run the development server:
+Aitbaar manages event participation end to end:
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```
+REGISTRATION → ATTENDANCE → ELIGIBILITY → CERTIFICATE → VERIFICATION
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Registration is not attendance. A participant is eligible for a certificate only when they are registered for the
+event **and** have a `PRESENT` attendance record. Participants generate their own certificates; there is no admin
+bulk generation. Every certificate has a public verification page.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Stack: Next.js (App Router), TypeScript, Tailwind CSS, Prisma 7 + Neon PostgreSQL, Better Auth, Zod,
+S3-compatible storage (Cloudflare R2), pdf-lib.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Local setup
 
-## Learn More
+```bash
+npm install
+cp .env.example .env        # fill in the values below
+npm run db:deploy           # apply migrations (uses DIRECT_DATABASE_URL)
+ADMIN_EMAIL=you@example.com ADMIN_NAME="You" ADMIN_PASSWORD='a-long-password' npm run admin:create
+npm run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+Optional development data (refuses to run in production): `npm run db:seed`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Environment variables
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Neon **pooled** connection (runtime) |
+| `DIRECT_DATABASE_URL` | Neon **direct** connection (migrations) |
+| `BETTER_AUTH_SECRET` | 32+ random bytes. `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` |
+| `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` | Public base URL of the app |
+| `STORAGE_ENDPOINT`, `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, `STORAGE_BUCKET`, `STORAGE_REGION` | S3-compatible storage |
+| `STORAGE_PUBLIC_URL` | Optional public bucket URL. If unset, template images are served through `/api/files/*` |
+| `EMAIL_SERVER_*`, `EMAIL_FROM` | SMTP for OTP codes and password reset. In development without SMTP, emails are logged to the server console |
+| `ALLOW_REGISTRATION` | `true` enables `/auth/register` (creates `HOST` users only). Default `false` |
+| `REQUIRE_EMAIL_VERIFICATION` | `true` requires verified email before sign-in |
 
-## Deploy on Vercel
+Secrets are never exposed through `NEXT_PUBLIC_*`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Scripts
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Script | Description |
+| --- | --- |
+| `npm run dev` / `build` / `start` | Next.js |
+| `npm run typecheck` / `lint` | Static checks |
+| `npm test` | Unit tests plus integration tests (integration tests use the database in `DATABASE_URL` and clean up after themselves) |
+| `npm run db:deploy` / `db:migrate` | Apply / create migrations |
+| `npm run admin:create` | Create or update the first admin from env vars |
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Database](docs/database.md)
+- [Authentication](docs/authentication.md)
+- [Attendance](docs/attendance.md)
+- [Certificate generation](docs/certificate-generation.md)
+- [Deployment](docs/deployment.md)
+- [Security](docs/security.md)

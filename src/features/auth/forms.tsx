@@ -1,0 +1,183 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { authClient } from "@/lib/auth/auth-client";
+import { Button, Field, Input, Notice } from "@/components/ui";
+
+function safeNext(value: string | null): string {
+  return value && value.startsWith("/admin") && !value.startsWith("//") ? value : "/admin";
+}
+
+function useAuthForm() {
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  return { error, setError, message, setMessage, pending, setPending };
+}
+
+export function LoginForm() {
+  const router = useRouter();
+  const next = safeNext(useSearchParams().get("next"));
+  const { error, setError, pending, setPending } = useAuthForm();
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    setPending(true);
+    const fd = new FormData(e.currentTarget);
+    const { error } = await authClient.signIn.email({
+      email: String(fd.get("email") ?? "").trim().toLowerCase(),
+      password: String(fd.get("password") ?? ""),
+    });
+    setPending(false);
+    if (error) {
+      setError("Incorrect email or password.");
+      return;
+    }
+    router.replace(next);
+    router.refresh();
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      {error && <Notice tone="bad">{error}</Notice>}
+      <Field label="Email" htmlFor="email">
+        <Input id="email" name="email" type="email" autoComplete="email" required />
+      </Field>
+      <Field label="Password" htmlFor="password">
+        <Input id="password" name="password" type="password" autoComplete="current-password" required />
+      </Field>
+      <Button type="submit" className="w-full" disabled={pending}>
+        {pending ? "Signing in…" : "Sign in"}
+      </Button>
+      <p className="text-center text-sm text-muted">
+        <Link href="/auth/forgot-password" className="font-medium text-brand underline">
+          Forgot your password?
+        </Link>
+      </p>
+    </form>
+  );
+}
+
+export function RegisterForm() {
+  const router = useRouter();
+  const { error, setError, pending, setPending } = useAuthForm();
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    const fd = new FormData(e.currentTarget);
+    const password = String(fd.get("password") ?? "");
+    if (password.length < 10) return setError("Use a password of at least 10 characters.");
+    setPending(true);
+    const { error } = await authClient.signUp.email({
+      name: String(fd.get("name") ?? "").trim(),
+      email: String(fd.get("email") ?? "").trim().toLowerCase(),
+      password,
+    });
+    setPending(false);
+    if (error) return setError(error.message ?? "Could not create the account.");
+    router.replace("/admin");
+    router.refresh();
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      {error && <Notice tone="bad">{error}</Notice>}
+      <Field label="Full name" htmlFor="name">
+        <Input id="name" name="name" autoComplete="name" required />
+      </Field>
+      <Field label="Email" htmlFor="email">
+        <Input id="email" name="email" type="email" autoComplete="email" required />
+      </Field>
+      <Field label="Password" htmlFor="password" hint="At least 10 characters.">
+        <Input id="password" name="password" type="password" autoComplete="new-password" minLength={10} required />
+      </Field>
+      <Button type="submit" className="w-full" disabled={pending}>
+        {pending ? "Creating account…" : "Create account"}
+      </Button>
+    </form>
+  );
+}
+
+export function ForgotPasswordForm() {
+  const { error, setError, message, setMessage, pending, setPending } = useAuthForm();
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    setPending(true);
+    const fd = new FormData(e.currentTarget);
+    await authClient.requestPasswordReset({
+      email: String(fd.get("email") ?? "").trim().toLowerCase(),
+      redirectTo: "/auth/reset-password",
+    });
+    setPending(false);
+    // Same response whether or not the account exists.
+    setMessage("If an account exists for that email, a reset link has been sent.");
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      {error && <Notice tone="bad">{error}</Notice>}
+      {message && <Notice tone="ok">{message}</Notice>}
+      <Field label="Email" htmlFor="email">
+        <Input id="email" name="email" type="email" autoComplete="email" required />
+      </Field>
+      <Button type="submit" className="w-full" disabled={pending}>
+        {pending ? "Sending…" : "Send reset link"}
+      </Button>
+    </form>
+  );
+}
+
+export function ResetPasswordForm() {
+  const router = useRouter();
+  const token = useSearchParams().get("token");
+  const { error, setError, pending, setPending } = useAuthForm();
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    if (!token) return setError("This reset link is invalid or has expired.");
+    const fd = new FormData(e.currentTarget);
+    const password = String(fd.get("password") ?? "");
+    if (password.length < 10) return setError("Use a password of at least 10 characters.");
+    setPending(true);
+    const { error } = await authClient.resetPassword({ newPassword: password, token });
+    setPending(false);
+    if (error) return setError("This reset link is invalid or has expired.");
+    router.replace("/auth/login");
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      {error && <Notice tone="bad">{error}</Notice>}
+      <Field label="New password" htmlFor="password" hint="At least 10 characters.">
+        <Input id="password" name="password" type="password" autoComplete="new-password" minLength={10} required />
+      </Field>
+      <Button type="submit" className="w-full" disabled={pending}>
+        {pending ? "Saving…" : "Set new password"}
+      </Button>
+    </form>
+  );
+}
+
+export function SignOutButton() {
+  const router = useRouter();
+  return (
+    <Button
+      variant="ghost"
+      className="w-full justify-start"
+      onClick={async () => {
+        await authClient.signOut();
+        router.replace("/auth/login");
+        router.refresh();
+      }}
+    >
+      Sign out
+    </Button>
+  );
+}

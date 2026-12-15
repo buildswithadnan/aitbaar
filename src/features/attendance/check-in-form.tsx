@@ -1,0 +1,45 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState } from "react";
+import { Button, Field, Input, Notice } from "@/components/ui";
+import { markAttendanceAction } from "@/features/certificates/actions";
+
+export function CheckInForm({ token }: { token: string }) {
+  const [state, action, pending] = useActionState(markAttendanceAction.bind(null, token), null);
+
+  if (state?.ok) {
+    return (
+      <div className="space-y-3">
+        <Notice tone="ok">
+          <p className="text-base font-semibold">Attendance marked successfully.</p>
+          <p className="mt-1">You are checked in. After the event you can generate your certificate.</p>
+        </Notice>
+        <Link href="/certificates" className="block text-center text-sm font-medium text-brand underline">
+          Go to certificates
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      {state?.error && <Notice tone="bad">{state.error}</Notice>}
+      <Field label="Enter your registered email" htmlFor="email">
+        <Input
+          id="email"
+          name="email"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          required
+          className="min-h-12 text-base"
+        />
+      </Field>
+      <Button type="submit" className="min-h-12 w-full text-base" disabled={pending}>
+        {pending ? "Checking…" : "Mark me present"}
+      </Button>
+    </form>
+  );
+}
