@@ -7,7 +7,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
-    testTimeout: 30_000,
+    // Integration tests talk to a remote Neon database, whose latency varies.
+    testTimeout: 90_000,
     hookTimeout: 180_000,
     fileParallelism: false,
   },

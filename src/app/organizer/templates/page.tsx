@@ -13,20 +13,20 @@ export default async function TemplatesPage() {
       <PageHeader
         title="Certificate templates"
         description="Reusable backgrounds with positioned text fields. A template can be used by any number of events."
-        actions={<ButtonLink href="/admin/templates/new">New template</ButtonLink>}
+        actions={<ButtonLink href="/organizer/templates/new">New template</ButtonLink>}
       />
       {templates.length === 0 ? (
         <EmptyState
           title="No templates yet"
           description="Upload a certificate background and place the participant name where it should appear."
-          action={<ButtonLink href="/admin/templates/new">Create a template</ButtonLink>}
+          action={<ButtonLink href="/organizer/templates/new">Create a template</ButtonLink>}
         />
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {templates.map((t) => (
             <li key={t.id}>
               <Card className="overflow-hidden">
-                <Link href={`/admin/templates/${t.id}`} className="block">
+                <Link href={`/organizer/templates/${t.id}`} className="block">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={t.imageUrl} alt="" className="aspect-[4/3] w-full border-b border-line bg-surface object-cover" />
                   <div className="p-4">

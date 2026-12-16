@@ -20,7 +20,7 @@ export default async function EditTemplatePage({ params }: { params: Promise<{ t
   const config = templateConfigSchema.parse(template.configuration);
   return (
     <>
-      <BackLink href="/admin/templates">All templates</BackLink>
+      <BackLink href="/organizer/templates">All templates</BackLink>
       <PageHeader title={template.name} description="Changes apply to certificates generated after you save. Issued certificates are not altered." />
       <TemplateEditor
         mode="edit"

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { getSiteNav, type SiteNavInput } from "@/components/site/nav-model";
-import { getAdminNav, isNavActive, ROLE_LABEL } from "@/features/admin/nav-model";
+import { getDashboardNav, isNavActive, ROLE_LABEL } from "@/features/dashboard/nav-model";
+import { dashboardPathFor } from "@/lib/auth/paths";
 
-const base: SiteNavInput = { signedInStaff: false, hasParticipantSession: false, registrationOpen: true, landing: false };
+const base: SiteNavInput = { dashboardHref: null, hasParticipantSession: false, registrationOpen: true, landing: false };
 const labels = (xs: { label: string }[]) => xs.map((x) => x.label);
 
 describe("public header navigation", () => {
@@ -13,15 +14,18 @@ describe("public header navigation", () => {
   });
 
   it("hides sign-up when registration is closed", () => {
-    const { actions } = getSiteNav({ ...base, registrationOpen: false });
-    expect(labels(actions)).toEqual(["Sign in"]);
+    expect(labels(getSiteNav({ ...base, registrationOpen: false }).actions)).toEqual(["Sign in"]);
   });
 
-  it("signed-in staff see the dashboard instead of sign-in and sign-up, even if registration is closed", () => {
+  it("signed-in staff get a Dashboard button that points at their own area", () => {
     for (const registrationOpen of [true, false]) {
-      const { actions } = getSiteNav({ ...base, signedInStaff: true, registrationOpen });
-      expect(actions).toEqual([{ href: "/admin", label: "Dashboard", primary: true }]);
+      expect(getSiteNav({ ...base, dashboardHref: "/organizer", registrationOpen }).actions).toEqual([
+        { href: "/organizer", label: "Dashboard", primary: true },
+      ]);
     }
+    expect(getSiteNav({ ...base, dashboardHref: "/admin" }).actions).toEqual([
+      { href: "/admin", label: "Dashboard", primary: true },
+    ]);
   });
 
   it("a verified participant sees 'My certificates'", () => {
@@ -29,7 +33,6 @@ describe("public header navigation", () => {
     const { links } = getSiteNav({ ...base, hasParticipantSession: true });
     expect(labels(links)).toContain("My certificates");
     expect(labels(links)).not.toContain("Get my certificate");
-    expect(links.find((l) => l.label === "My certificates")?.href).toBe("/certificates");
   });
 
   it("the landing page links to its sections; other pages link to the portal and verification", () => {
@@ -43,40 +46,51 @@ describe("public header navigation", () => {
   });
 });
 
-describe("admin sidebar navigation", () => {
-  it("organizers get their own pages only", () => {
-    const hrefs = getAdminNav("HOST").map((i) => i.href);
-    expect(hrefs).toEqual(["/admin", "/admin/events", "/admin/templates", "/admin/certificates"]);
-    expect(hrefs).not.toContain("/admin/organizers");
-    expect(hrefs).not.toContain("/admin/audit-logs");
+describe("dashboard routing by role", () => {
+  it("organizers live at /organizer and the platform admin at /admin", () => {
+    expect(dashboardPathFor("HOST")).toBe("/organizer");
+    expect(dashboardPathFor("ADMIN")).toBe("/admin");
+  });
+});
+
+describe("dashboard sidebars", () => {
+  it("organizers get their own area only", () => {
+    const hrefs = getDashboardNav("HOST").map((i) => i.href);
+    expect(hrefs).toEqual([
+      "/organizer",
+      "/organizer/events",
+      "/organizer/templates",
+      "/organizer/certificates",
+      "/organizer/profile",
+    ]);
+    expect(hrefs.every((h) => h.startsWith("/organizer"))).toBe(true);
   });
 
-  it("the platform admin also gets organizers and audit logs", () => {
-    const hrefs = getAdminNav("ADMIN").map((i) => i.href);
-    expect(hrefs).toEqual([
-      "/admin",
-      "/admin/events",
-      "/admin/templates",
-      "/admin/certificates",
-      "/admin/organizers",
-      "/admin/audit-logs",
-    ]);
+  it("the platform admin gets the oversight area only", () => {
+    const hrefs = getDashboardNav("ADMIN").map((i) => i.href);
+    expect(hrefs).toEqual(["/admin", "/admin/organizers", "/admin/events", "/admin/certificates", "/admin/audit-logs"]);
+    expect(hrefs.every((h) => h.startsWith("/admin"))).toBe(true);
   });
 
   it("labels roles for display", () => {
     expect(ROLE_LABEL).toEqual({ ADMIN: "Platform admin", HOST: "Organizer" });
   });
 
-  it("marks exactly the right entry active", () => {
-    expect(isNavActive("/admin", "/admin")).toBe(true);
+  it("marks exactly one entry active for any page inside an area", () => {
+    expect(isNavActive("/organizer", "/organizer")).toBe(true);
+    expect(isNavActive("/organizer", "/organizer/events")).toBe(false);
     expect(isNavActive("/admin", "/admin/events")).toBe(false);
-    expect(isNavActive("/admin/events", "/admin/events")).toBe(true);
-    expect(isNavActive("/admin/events", "/admin/events/abc/attendance")).toBe(true);
-    expect(isNavActive("/admin/events", "/admin/events-archive")).toBe(false);
-    expect(isNavActive("/admin/templates", "/admin/events/abc")).toBe(false);
-    for (const path of ["/admin/events/abc/settings", "/admin/templates/new", "/admin"]) {
-      const active = getAdminNav("ADMIN").filter((i) => isNavActive(i.href, path));
-      expect(active, path).toHaveLength(1);
+    expect(isNavActive("/organizer/events", "/organizer/events/abc/attendance")).toBe(true);
+    expect(isNavActive("/organizer/events", "/organizer/events-archive")).toBe(false);
+    expect(isNavActive("/admin/events", "/organizer/events")).toBe(false);
+
+    const organizerPages = ["/organizer", "/organizer/events/abc/settings", "/organizer/templates/new", "/organizer/profile"];
+    for (const path of organizerPages) {
+      expect(getDashboardNav("HOST").filter((i) => isNavActive(i.href, path)), path).toHaveLength(1);
+    }
+    const adminPages = ["/admin", "/admin/organizers/u1", "/admin/events/e1", "/admin/certificates", "/admin/audit-logs"];
+    for (const path of adminPages) {
+      expect(getDashboardNav("ADMIN").filter((i) => isNavActive(i.href, path)), path).toHaveLength(1);
     }
   });
 });

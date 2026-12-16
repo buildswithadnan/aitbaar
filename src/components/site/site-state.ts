@@ -3,10 +3,13 @@ import { cookies, headers } from "next/headers";
 import { getSessionCookie } from "better-auth/cookies";
 import { getCurrentUser, type AuthUser } from "@/lib/auth/authorization";
 import { registrationOpen } from "@/lib/auth/registration";
+import { dashboardPathFor } from "@/lib/auth/paths";
 import { PARTICIPANT_COOKIE } from "@/server/services/participant-access.service";
 
 export interface SiteState {
   user: AuthUser | null;
+  /** Where the signed-in user's dashboard lives, or null when signed out. */
+  dashboardHref: string | null;
   hasParticipantSession: boolean;
   registrationOpen: boolean;
 }
@@ -29,6 +32,7 @@ export const getSiteState = cache(async (): Promise<SiteState> => {
   }
   return {
     user,
+    dashboardHref: user ? dashboardPathFor(user.role) : null,
     hasParticipantSession: Boolean((await cookies()).get(PARTICIPANT_COOKIE)?.value),
     registrationOpen: registrationOpen(),
   };

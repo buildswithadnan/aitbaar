@@ -9,7 +9,7 @@ export default async function NewTemplatePage() {
   await requirePageUser();
   return (
     <>
-      <BackLink href="/admin/templates">All templates</BackLink>
+      <BackLink href="/organizer/templates">All templates</BackLink>
       <PageHeader title="New template" description="Upload a background, then position and style the text fields." />
       <TemplateEditor mode="create" action={createTemplateAction} />
     </>

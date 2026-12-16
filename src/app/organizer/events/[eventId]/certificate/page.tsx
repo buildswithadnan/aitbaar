@@ -29,7 +29,7 @@ export default async function EventCertificatePage({ params }: { params: Promise
           <EmptyState
             title="No certificate templates"
             description="Create a template with a background image and a positioned name field, then select it here."
-            action={<ButtonLink href="/admin/templates/new">Create a template</ButtonLink>}
+            action={<ButtonLink href="/organizer/templates/new">Create a template</ButtonLink>}
           />
         ) : (
           <CertificateSettingsForm
@@ -49,8 +49,8 @@ export default async function EventCertificatePage({ params }: { params: Promise
             layout and preview long names.
           </p>
           <div className="mt-3 flex gap-2">
-            <ButtonLink variant="secondary" href={`/admin/templates/${event.certificateTemplate.id}`}>Edit template</ButtonLink>
-            <ButtonLink variant="secondary" href={`/admin/certificates?event=${eventId}`}>View issued certificates</ButtonLink>
+            <ButtonLink variant="secondary" href={`/organizer/templates/${event.certificateTemplate.id}`}>Edit template</ButtonLink>
+            <ButtonLink variant="secondary" href={`/organizer/certificates?event=${eventId}`}>View issued certificates</ButtonLink>
           </div>
         </Card>
       )}

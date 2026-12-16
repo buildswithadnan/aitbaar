@@ -41,10 +41,23 @@ export async function closeAttendance(actor: Actor, eventId: string) {
 /** Public lookup used by the attendance page. Exposes only non-sensitive event details. */
 export async function getEventForAttendance(token: string) {
   if (!TOKEN_PATTERN.test(token)) return null;
-  return db.event.findUnique({
+  const event = await db.event.findUnique({
     where: { attendanceToken: token },
-    select: { id: true, name: true, date: true, startTime: true, endTime: true, location: true, attendanceStatus: true },
+    select: {
+      id: true,
+      name: true,
+      date: true,
+      startTime: true,
+      endTime: true,
+      location: true,
+      attendanceStatus: true,
+      createdBy: { select: { suspendedAt: true } },
+    },
   });
+  if (!event) return null;
+  const { createdBy, ...rest } = event;
+  // Same page state as a closed event when the organizer is suspended.
+  return createdBy.suspendedAt ? { ...rest, attendanceStatus: "CLOSED" as const } : rest;
 }
 
 /**
@@ -57,10 +70,11 @@ export async function markAttendance(token: string, emailInput: string, ctx: { i
   if (!TOKEN_PATTERN.test(token)) throw new AppError("ATTENDANCE_INVALID_LINK", "Invalid attendance link.");
   const event = await db.event.findUnique({
     where: { attendanceToken: token },
-    select: { id: true, name: true, attendanceStatus: true },
+    select: { id: true, name: true, attendanceStatus: true, createdBy: { select: { suspendedAt: true } } },
   });
   if (!event) throw new AppError("ATTENDANCE_INVALID_LINK", "Invalid attendance link.");
-  if (event.attendanceStatus !== "OPEN") {
+  // A suspended organizer's check-in is switched off without touching the event's own state.
+  if (event.attendanceStatus !== "OPEN" || event.createdBy.suspendedAt) {
     throw new AppError("ATTENDANCE_CLOSED", "Attendance is currently closed.");
   }
 

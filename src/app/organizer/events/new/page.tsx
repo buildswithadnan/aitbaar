@@ -9,7 +9,7 @@ export default async function NewEventPage() {
   await requirePageUser();
   return (
     <>
-      <BackLink href="/admin/events">All events</BackLink>
+      <BackLink href="/organizer/events">All events</BackLink>
       <PageHeader title="New event" description="Details can be edited later in Settings." />
       <EventForm action={createEventAction} submitLabel="Create event" />
     </>

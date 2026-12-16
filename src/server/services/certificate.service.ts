@@ -299,7 +299,10 @@ export async function listCertificates(
       orderBy: { issuedAt: "desc" },
       skip: (page - 1) * pageSize,
       take: pageSize,
-      include: { event: { select: { name: true } }, participant: { select: { name: true, email: true } } },
+      include: {
+        event: { select: { name: true, createdBy: { select: { name: true } } } },
+        participant: { select: { name: true, email: true } },
+      },
     }),
   ]);
   return { total, page, pageSize, items };

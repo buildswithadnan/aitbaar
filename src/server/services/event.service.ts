@@ -6,6 +6,7 @@ import { assertEventAccess, assertTemplateAccess, type Actor } from "@/lib/auth/
 import { assertTransition } from "@/features/events/state";
 import { findEvents, getEventStats } from "@/server/repositories/event.repository";
 import { writeAudit } from "./audit.service";
+import { ensureOrganizerProfile } from "./organizer-profile.service";
 import { Prisma, type EventStatus } from "@/generated/prisma/client";
 
 function parseInput(raw: unknown) {
@@ -18,6 +19,8 @@ function parseInput(raw: unknown) {
 
 export async function createEvent(actor: Actor, raw: unknown) {
   const input = parseInput(raw);
+  // The event's public URL lives under the organizer's public page, so make sure one exists.
+  await ensureOrganizerProfile(actor);
   const certificateCode = input.certificateCode ?? deriveCertificateCode(input.name);
   const base = slugify(input.name);
 
@@ -171,6 +174,7 @@ export async function updateCertificateSettings(
   });
 }
 
+/** The organizer's own dashboard numbers. (The platform admin has getPlatformSummary.) */
 export async function getDashboardSummary(actor: Actor) {
   const scope: Prisma.EventWhereInput = actor.role === "ADMIN" ? {} : { createdById: actor.id };
   const templateScope = actor.role === "ADMIN" ? {} : { createdById: actor.id };

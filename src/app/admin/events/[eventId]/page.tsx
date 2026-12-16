@@ -1,42 +1,83 @@
-import { requirePageEventAccess } from "@/lib/auth/authorization";
-import { getEventWithStats } from "@/server/services/event.service";
-import { Card, formatDate, StatCard } from "@/components/ui";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ExternalLink } from "lucide-react";
+import { requirePageAdmin } from "@/lib/auth/authorization";
+import { AppError } from "@/lib/errors";
+import { getAdminEventDetail } from "@/server/services/organizer.service";
+import { eventPublicPath } from "@/lib/qr";
+import { PUBLIC_EVENT_STATUSES } from "@/lib/public-pages";
+import { Badge, BackLink, ButtonLink, Card, EmptyState, formatDate, formatDateTime, PageHeader, StatCard } from "@/components/ui";
 import { EventStatusBadge } from "@/features/events/status-badge";
-import { EventStatusControls } from "@/features/events/status-controls";
 
-export default async function EventOverviewPage({ params }: { params: Promise<{ eventId: string }> }) {
+export const metadata = { title: "Event" };
+
+export default async function AdminEventDetailPage({ params }: { params: Promise<{ eventId: string }> }) {
+  const admin = await requirePageAdmin();
   const { eventId } = await params;
-  const user = await requirePageEventAccess(eventId);
-  const { event, stats } = await getEventWithStats(user, eventId);
+  const detail = await getAdminEventDetail(admin, eventId).catch((e) => {
+    if (e instanceof AppError) return null;
+    throw e;
+  });
+  if (!detail) notFound();
+  const { event, stats, activity } = detail;
+  const owner = event.createdBy;
+  const publicLive =
+    PUBLIC_EVENT_STATUSES.includes(event.status) && !owner.suspendedAt && Boolean(owner.organizerProfile);
+
   return (
-    <div className="space-y-8">
+    <>
+      <BackLink href="/admin/events">All events</BackLink>
+      <PageHeader
+        title={event.name}
+        description={`${formatDate(event.date)}${event.location ? ` · ${event.location}` : ""}`}
+        actions={
+          publicLive && owner.organizerProfile ? (
+            <ButtonLink variant="secondary" href={eventPublicPath(owner.organizerProfile.slug, event.slug)} target="_blank" rel="noreferrer">
+              <ExternalLink className="size-4" aria-hidden /> Public page
+            </ButtonLink>
+          ) : undefined
+        }
+      />
+
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        <EventStatusBadge status={event.status} />
+        <Badge tone={event.attendanceStatus === "OPEN" ? "ok" : "neutral"}>
+          {event.attendanceStatus === "OPEN" ? "Check-in open" : "Check-in closed"}
+        </Badge>
+        <Badge tone={event.certificateEnabled ? "ok" : "neutral"}>
+          {event.certificateEnabled ? "Certificates enabled" : "Certificates off"}
+        </Badge>
+        {owner.suspendedAt && <Badge tone="bad">Organizer suspended</Badge>}
+      </div>
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Registered" value={stats.registered} />
         <StatCard label="Present" value={stats.present} hint={`${stats.attendanceRate}% attendance`} />
-        <StatCard label="Eligible" value={stats.eligible} hint={stats.eligible === 0 && stats.present > 0 ? "Enable certificates" : undefined} />
+        <StatCard label="Eligible" value={stats.eligible} />
         <StatCard label="Certificates" value={stats.certificates} />
       </div>
 
-      <Card className="p-5">
-        <h2 className="mb-3 text-base font-semibold">Event information</h2>
+      <Card className="mt-8 p-5">
+        <h2 className="mb-3 text-base font-semibold">Details</h2>
         <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-muted">Date</dt>
-            <dd>{formatDate(event.date)}</dd>
+            <dt className="text-muted">Organizer</dt>
+            <dd>
+              <Link href={`/admin/organizers/${owner.id}`} className="font-medium text-brand underline">{owner.name}</Link>
+              <span className="text-muted"> · {owner.email}</span>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-muted">Certificate template</dt>
+            <dd>{event.certificateTemplate?.name ?? "None"}</dd>
           </div>
           <div>
             <dt className="text-muted">Time</dt>
             <dd>{event.startTime ? `${event.startTime}${event.endTime ? ` – ${event.endTime}` : ""}` : "Not set"}</dd>
           </div>
           <div>
-            <dt className="text-muted">Location</dt>
-            <dd>{event.location ?? "Not set"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted">Status</dt>
-            <dd>
-              <EventStatusBadge status={event.status} />
-            </dd>
+            <dt className="text-muted">Created</dt>
+            <dd>{formatDateTime(event.createdAt)}</dd>
           </div>
           {event.description && (
             <div className="sm:col-span-2">
@@ -45,15 +86,28 @@ export default async function EventOverviewPage({ params }: { params: Promise<{ 
             </div>
           )}
         </dl>
+        <p className="mt-4 text-sm text-muted">
+          The check-in link is private to the organizer and is not shown here. To review certificates for this event, open{" "}
+          <Link href={`/admin/certificates?event=${event.id}`} className="font-medium text-brand underline">its certificates</Link>.
+        </p>
       </Card>
 
-      <Card className="p-5">
-        <h2 className="mb-1 text-base font-semibold">Workflow</h2>
-        <p className="mb-4 text-sm text-muted">
-          Registration is not attendance. Participants become eligible for a certificate only after their attendance is recorded.
-        </p>
-        <EventStatusControls eventId={eventId} status={event.status} />
-      </Card>
-    </div>
+      <h2 className="mt-10 mb-3 text-lg font-semibold">Recent activity</h2>
+      {activity.length === 0 ? (
+        <EmptyState title="No activity recorded for this event" />
+      ) : (
+        <ul className="divide-y divide-line rounded-lg border border-line bg-white text-sm">
+          {activity.map((l) => (
+            <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+              <span>
+                <Badge tone="brand">{l.action.replaceAll("_", " ").toLowerCase()}</Badge>{" "}
+                <span className="text-muted">{l.user ? `by ${l.user.name}` : "self-service"}</span>
+              </span>
+              <span className="text-xs text-muted">{formatDateTime(l.createdAt)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }

@@ -12,6 +12,19 @@ async function main() {
     const admin = await upsertCredentialUser(prisma, { name: "Dev Admin", email: "admin@aitbaar.test", password, role: "ADMIN" });
     const host = await upsertCredentialUser(prisma, { name: "Dev Host", email: "host@aitbaar.test", password, role: "HOST" });
 
+    // The organizer's public page, so the sample event has a working public URL.
+    const profile = await prisma.organizerProfile.upsert({
+      where: { userId: host.id },
+      update: {},
+      create: {
+        userId: host.id,
+        slug: "dev-host",
+        displayName: "Dev Host",
+        bio: "Sample organizer created by the development seed.",
+        location: "Karachi",
+      },
+    });
+
     const event = await prisma.event.upsert({
       where: { slug: "hack-day-2026" },
       update: {},
@@ -54,6 +67,8 @@ async function main() {
     console.log("Seed complete.");
     console.log(`  Admin: ${admin.email}`);
     console.log(`  Host:  ${host.email}`);
+    console.log(`  Public pages: /o/${profile.slug} and /o/${profile.slug}/${event.slug}`);
+    console.log("  Dashboards: /organizer (host) and /admin (admin)");
     console.log(`  Password (dev only): ${password}`);
     console.log("  Ali and Sara are marked present; Muhammad is registered but absent.");
     console.log("  Upload a template in the app to enable certificate generation.");

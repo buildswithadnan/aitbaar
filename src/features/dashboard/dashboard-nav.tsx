@@ -2,20 +2,30 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, FileBadge2, History, ImageIcon, LayoutDashboard, UsersRound, type LucideIcon } from "lucide-react";
+import {
+  CalendarDays,
+  FileBadge2,
+  Globe,
+  History,
+  ImageIcon,
+  LayoutDashboard,
+  UsersRound,
+  type LucideIcon,
+} from "lucide-react";
 import { cx } from "@/components/ui";
-import { isNavActive, type AdminIcon, type AdminNavItem } from "./nav-model";
+import { isNavActive, type DashboardNavItem, type NavIcon } from "./nav-model";
 
-const ICONS: Record<AdminIcon, LucideIcon> = {
+const ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
   events: CalendarDays,
   templates: ImageIcon,
   certificates: FileBadge2,
   organizers: UsersRound,
   audit: History,
+  public: Globe,
 };
 
-export function AdminNav({ items }: { items: AdminNavItem[] }) {
+export function DashboardNav({ items }: { items: DashboardNavItem[] }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Main" className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:overflow-visible md:pb-0">

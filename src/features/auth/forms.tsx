@@ -7,8 +7,13 @@ import { authClient } from "@/lib/auth/auth-client";
 import { Button, Field, Input, Notice } from "@/components/ui";
 import { PasswordInput } from "@/components/password-input";
 
+/**
+ * Only same-site dashboard paths are accepted as a return address. Anything else (other sites,
+ * protocol-relative URLs) falls back to /dashboard, which sends each role to its own area.
+ */
 function safeNext(value: string | null): string {
-  return value && value.startsWith("/admin") && !value.startsWith("//") ? value : "/admin";
+  const ok = value && /^\/(admin|organizer)(\/|$)/.test(value) && !value.startsWith("//") && !value.includes("\\");
+  return ok ? value : "/dashboard";
 }
 
 function useAuthForm() {
@@ -88,7 +93,7 @@ export function RegisterForm() {
     });
     setPending(false);
     if (error) return setError(error.message ?? "Could not create the account.");
-    router.replace("/admin");
+    router.replace("/dashboard");
     router.refresh();
   }
 

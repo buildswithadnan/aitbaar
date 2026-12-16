@@ -53,8 +53,15 @@ Secrets are never exposed through `NEXT_PUBLIC_*`.
 | `npm run db:deploy` / `db:migrate` | Apply / create migrations |
 | `npm run admin:create` | Create or update the first admin from env vars |
 
+## Areas
+
+- **Organizers** sign up at `/auth/register` and run everything from `/organizer`. Each organizer gets a public page at `/o/{slug}` and each published event gets one at `/o/{slug}/{event}`.
+- **The platform admin** (created with `npm run admin:create`) oversees the platform from `/admin`: organizers, all events, all certificates and audit logs, and can suspend organizers.
+- **Participants** need no account: they check in with the event's link or QR code and generate certificates at `/certificates`.
+
 ## Documentation
 
+- [Organizers, public pages and platform administration](docs/organizers-and-public-pages.md)
 - [Architecture](docs/architecture.md)
 - [Database](docs/database.md)
 - [Authentication](docs/authentication.md)

@@ -148,7 +148,7 @@ export default async function Home() {
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 {state.user ? (
-                  <ButtonLink href="/admin" className="min-h-12 px-6 text-base">
+                  <ButtonLink href={state.dashboardHref ?? "/dashboard"} className="min-h-12 px-6 text-base">
                     Go to dashboard <ArrowRight className="size-4" aria-hidden />
                   </ButtonLink>
                 ) : state.registrationOpen ? (
@@ -250,7 +250,7 @@ export default async function Home() {
                   ))}
                 </ol>
                 <ButtonLink
-                  href={state.user ? "/admin" : state.registrationOpen ? "/auth/register" : "/auth/login"}
+                  href={state.dashboardHref ?? (state.registrationOpen ? "/auth/register" : "/auth/login")}
                   variant="secondary"
                   className="mt-6"
                 >
@@ -393,7 +393,7 @@ export default async function Home() {
               </div>
               <div className="flex flex-wrap gap-3">
                 {state.user ? (
-                  <ButtonLink href="/admin" className="min-h-12 px-6 text-base">Go to dashboard</ButtonLink>
+                  <ButtonLink href={state.dashboardHref ?? "/dashboard"} className="min-h-12 px-6 text-base">Go to dashboard</ButtonLink>
                 ) : (
                   <>
                     {state.registrationOpen && (

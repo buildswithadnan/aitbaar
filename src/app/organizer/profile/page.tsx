@@ -1,0 +1,47 @@
+import { ExternalLink } from "lucide-react";
+import { requirePageOrganizer } from "@/lib/auth/authorization";
+import { ensureOrganizerProfile } from "@/server/services/organizer-profile.service";
+import { getAppUrl, organizerPath, organizerUrl } from "@/lib/qr";
+import { ButtonLink, Card, Input, PageHeader } from "@/components/ui";
+import { CopyButton } from "@/components/client";
+import { ProfileForm } from "@/features/organizer/profile-form";
+
+export const metadata = { title: "Public page" };
+
+export default async function OrganizerProfilePage() {
+  const user = await requirePageOrganizer();
+  const profile = await ensureOrganizerProfile(user);
+  const url = organizerUrl(profile.slug);
+  return (
+    <>
+      <PageHeader
+        title="Public page"
+        description="This is your organizer page. It lists your published events and is open to anyone with the link."
+        actions={
+          <ButtonLink variant="secondary" href={organizerPath(profile.slug)} target="_blank" rel="noreferrer">
+            <ExternalLink className="size-4" aria-hidden /> View page
+          </ButtonLink>
+        }
+      />
+      <Card className="mb-8 p-5">
+        <p className="mb-2 text-sm font-medium">Share your page</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-64 flex-1">
+            <Input readOnly value={url} aria-label="Your public page URL" />
+          </div>
+          <CopyButton value={url} label="Copy link" />
+        </div>
+      </Card>
+      <ProfileForm
+        origin={getAppUrl()}
+        initial={{
+          displayName: profile.displayName,
+          slug: profile.slug,
+          bio: profile.bio ?? "",
+          website: profile.website ?? "",
+          location: profile.location ?? "",
+        }}
+      />
+    </>
+  );
+}

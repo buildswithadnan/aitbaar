@@ -35,7 +35,7 @@ export async function SiteHeader({ variant = "full", landing = false, action }: 
 
   const state = await getSiteState();
   const { links, actions } = getSiteNav({
-    signedInStaff: Boolean(state.user),
+    dashboardHref: state.dashboardHref,
     hasParticipantSession: state.hasParticipantSession,
     registrationOpen: state.registrationOpen,
     landing,

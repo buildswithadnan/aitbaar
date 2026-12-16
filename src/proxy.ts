@@ -2,8 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
 /**
- * Optimistic gate only: redirects visitors without a session cookie away from /admin.
- * Real authorization happens on the server in every page, action and route handler.
+ * Optimistic gate only: redirects visitors without a session cookie away from the organizer and
+ * platform admin areas. Real authorization (and the role split) happens on the server in every
+ * page, action and route handler.
  */
 export function proxy(request: NextRequest) {
   if (!getSessionCookie(request)) {
@@ -15,5 +16,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*"],
+  matcher: ["/admin/:path*", "/organizer/:path*"],
 };

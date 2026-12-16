@@ -1,0 +1,153 @@
+import { db } from "@/lib/db/client";
+import { AppError } from "@/lib/errors";
+import { generateToken } from "@/lib/security/tokens";
+import type { Actor } from "@/lib/auth/access";
+import { PUBLIC_EVENT_STATUSES } from "@/lib/public-pages";
+import { deriveOrganizerSlug, organizerProfileSchema } from "@/lib/validation/organizer";
+import { writeAudit } from "./audit.service";
+import { Prisma } from "@/generated/prisma/client";
+
+const isUnique = (e: unknown, field?: string) =>
+  e instanceof Prisma.PrismaClientKnownRequestError &&
+  e.code === "P2002" &&
+  (!field || JSON.stringify(e.meta?.target ?? e.meta ?? "").includes(field));
+
+/**
+ * Returns the user's public profile, creating it on first use. Safe under concurrency:
+ * userId and slug are unique, so a lost race re-reads the winner's row or retries with a new suffix.
+ */
+export async function ensureOrganizerProfile(user: { id: string; name: string }) {
+  const existing = await db.organizerProfile.findUnique({ where: { userId: user.id } });
+  if (existing) return existing;
+
+  const base = deriveOrganizerSlug(user.name);
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const slug = attempt === 0 ? base : `${base.slice(0, 33)}-${generateToken(4).toLowerCase()}`;
+    try {
+      return await db.organizerProfile.create({
+        data: { userId: user.id, slug, displayName: user.name.trim().slice(0, 80) || "Organizer" },
+      });
+    } catch (e) {
+      if (isUnique(e, "userId")) {
+        const winner = await db.organizerProfile.findUnique({ where: { userId: user.id } });
+        if (winner) return winner;
+      }
+      if (isUnique(e)) continue; // slug taken: try another suffix
+      throw e;
+    }
+  }
+  throw new AppError("CONFLICT", "Could not create your public page. Please try again.");
+}
+
+export async function getOwnProfile(actor: Actor) {
+  return ensureOrganizerProfile(actor);
+}
+
+export async function updateOwnProfile(actor: Actor, raw: unknown) {
+  const parsed = organizerProfileSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new AppError("INVALID_INPUT", parsed.error.issues[0]?.message ?? "Check the details and try again.");
+  }
+  const input = parsed.data;
+  const current = await ensureOrganizerProfile(actor);
+
+  try {
+    return await db.$transaction(async (tx) => {
+      const updated = await tx.organizerProfile.update({
+        where: { id: current.id },
+        data: {
+          displayName: input.displayName,
+          slug: input.slug,
+          bio: input.bio,
+          website: input.website,
+          location: input.location,
+        },
+      });
+      await writeAudit(
+        {
+          userId: actor.id,
+          action: "ORGANIZER_PROFILE_UPDATED",
+          entityType: "OrganizerProfile",
+          entityId: current.id,
+          metadata: { slugFrom: current.slug, slugTo: updated.slug },
+        },
+        tx,
+      );
+      return updated;
+    });
+  } catch (e) {
+    if (isUnique(e, "slug")) throw new AppError("CONFLICT", "That address is already taken. Choose another one.");
+    throw e;
+  }
+}
+
+// ───────── Public reads. Explicit field lists: nothing private can leak into public pages. ─────────
+
+const PUBLIC_EVENT_FIELDS = {
+  id: true,
+  name: true,
+  slug: true,
+  description: true,
+  date: true,
+  startTime: true,
+  endTime: true,
+  location: true,
+  status: true,
+  attendanceStatus: true,
+  certificateEnabled: true,
+} as const;
+
+export async function getPublicOrganizer(slug: string) {
+  if (!/^[a-z0-9-]{1,60}$/.test(slug)) return null;
+  const profile = await db.organizerProfile.findUnique({
+    where: { slug },
+    select: {
+      slug: true,
+      displayName: true,
+      bio: true,
+      website: true,
+      location: true,
+      createdAt: true,
+      user: { select: { id: true, role: true, suspendedAt: true } },
+    },
+  });
+  if (!profile || profile.user.suspendedAt || profile.user.role !== "HOST") return null;
+
+  const events = await db.event.findMany({
+    where: { createdById: profile.user.id, status: { in: PUBLIC_EVENT_STATUSES } },
+    orderBy: { date: "desc" },
+    take: 100,
+    select: PUBLIC_EVENT_FIELDS,
+  });
+  const { user: _user, ...publicProfile } = profile;
+  void _user;
+  return { profile: publicProfile, events };
+}
+
+export async function getPublicEvent(eventSlug: string) {
+  if (!/^[a-z0-9-]{1,80}$/.test(eventSlug)) return null;
+  const event = await db.event.findUnique({
+    where: { slug: eventSlug },
+    select: {
+      ...PUBLIC_EVENT_FIELDS,
+      certificateTemplateId: true,
+      createdBy: {
+        select: {
+          suspendedAt: true,
+          role: true,
+          organizerProfile: { select: { slug: true, displayName: true } },
+        },
+      },
+    },
+  });
+  if (!event || !PUBLIC_EVENT_STATUSES.includes(event.status)) return null;
+  const owner = event.createdBy;
+  if (owner.suspendedAt || owner.role !== "HOST" || !owner.organizerProfile) return null;
+
+  const { createdBy: _owner, certificateTemplateId, ...publicEvent } = event;
+  void _owner;
+  return {
+    event: { ...publicEvent, certificatesAvailable: publicEvent.certificateEnabled && Boolean(certificateTemplateId) },
+    organizer: owner.organizerProfile,
+  };
+}

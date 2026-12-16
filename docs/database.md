@@ -13,7 +13,8 @@ Prisma CLI uses `DIRECT_DATABASE_URL` (see `prisma.config.ts`); the app uses the
 
 | Model | Notes |
 | --- | --- |
-| `User`, `Session`, `Account`, `Verification`, `rateLimit` | Better Auth tables. `User.role` is `ADMIN` or `HOST` |
+| `User`, `Session`, `Account`, `Verification`, `rateLimit` | Better Auth tables. `User.role` is `ADMIN` or `HOST`. `User.suspendedAt` is set by the platform admin |
+| `OrganizerProfile` | One per organizer: unique `slug` (the `/o/{slug}` address), display name, bio, website, location. Holds no private data |
 | `Event` | Unique `slug` and `attendanceToken`. `certificateCode` feeds certificate IDs |
 | `Participant` | Unique normalised `email`. Participants have no platform accounts |
 | `Registration` | `UNIQUE(eventId, participantId)` and `UNIQUE(eventId, registrationId)` |

@@ -1,22 +1,66 @@
 import { db } from "@/lib/db/client";
+import { AppError } from "@/lib/errors";
 import { assertAdmin, type Actor } from "@/lib/auth/access";
-import type { Prisma } from "@/generated/prisma/client";
+import { getEventStats } from "@/server/repositories/event.repository";
+import { writeAudit } from "./audit.service";
+import type { EventStatus, Prisma } from "@/generated/prisma/client";
 
-/** Platform-wide numbers for the platform administrator. */
+// Everything in this file is for the platform admin only. Every function re-checks the role.
+
+/** Platform-wide numbers for the admin overview. */
 export async function getPlatformSummary(actor: Actor) {
   assertAdmin(actor);
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-  const [organizers, newOrganizers, recent] = await Promise.all([
-    db.user.count({ where: { role: "HOST" } }),
-    db.user.count({ where: { role: "HOST", createdAt: { gte: since } } }),
+  const [organizers, suspended, newOrganizers, events, liveEvents, registrations, attendance, certificates, revoked, templates] =
+    await Promise.all([
+      db.user.count({ where: { role: "HOST" } }),
+      db.user.count({ where: { role: "HOST", suspendedAt: { not: null } } }),
+      db.user.count({ where: { role: "HOST", createdAt: { gte: since } } }),
+      db.event.count(),
+      db.event.count({ where: { attendanceStatus: "OPEN" } }),
+      db.registration.count(),
+      db.attendance.count(),
+      db.certificate.count(),
+      db.certificate.count({ where: { status: "REVOKED" } }),
+      db.certificateTemplate.count(),
+    ]);
+  const [recentOrganizers, recentEvents, live] = await Promise.all([
     db.user.findMany({
       where: { role: "HOST" },
       orderBy: { createdAt: "desc" },
       take: 5,
-      select: { id: true, name: true, email: true, createdAt: true, _count: { select: { events: true } } },
+      select: { id: true, name: true, email: true, createdAt: true, suspendedAt: true, _count: { select: { events: true } } },
+    }),
+    db.event.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 6,
+      include: {
+        createdBy: { select: { id: true, name: true } },
+        _count: { select: { registrations: true, attendances: true, certificates: true } },
+      },
+    }),
+    db.event.findMany({
+      where: { attendanceStatus: "OPEN" },
+      orderBy: { date: "desc" },
+      take: 5,
+      include: { createdBy: { select: { name: true } }, _count: { select: { registrations: true, attendances: true } } },
     }),
   ]);
-  return { organizers, newOrganizers, recent };
+  return {
+    organizers,
+    suspended,
+    newOrganizers,
+    events,
+    liveEvents,
+    registrations,
+    attendance,
+    certificates,
+    revoked,
+    templates,
+    recentOrganizers,
+    recentEvents,
+    live,
+  };
 }
 
 export async function listOrganizers(actor: Actor, opts: { q?: string; page?: number; pageSize?: number } = {}) {
@@ -26,7 +70,15 @@ export async function listOrganizers(actor: Actor, opts: { q?: string; page?: nu
   const q = opts.q?.trim();
   const where: Prisma.UserWhereInput = {
     role: "HOST",
-    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q.toLowerCase() } }] } : {}),
+    ...(q
+      ? {
+          OR: [
+            { name: { contains: q, mode: "insensitive" } },
+            { email: { contains: q.toLowerCase() } },
+            { organizerProfile: { slug: { contains: q.toLowerCase() } } },
+          ],
+        }
+      : {}),
   };
   const [total, items] = await Promise.all([
     db.user.count({ where }),
@@ -41,6 +93,8 @@ export async function listOrganizers(actor: Actor, opts: { q?: string; page?: nu
         email: true,
         emailVerified: true,
         createdAt: true,
+        suspendedAt: true,
+        organizerProfile: { select: { slug: true } },
         _count: { select: { events: true, templates: true } },
       },
     }),
@@ -61,10 +115,134 @@ export async function listOrganizers(actor: Actor, opts: { q?: string; page?: nu
     const owner = ownerByEvent.get(g.eventId);
     if (owner) certsByOwner.set(owner, (certsByOwner.get(owner) ?? 0) + g._count._all);
   }
-  return {
-    total,
-    page,
-    pageSize,
-    items: items.map((i) => ({ ...i, certificates: certsByOwner.get(i.id) ?? 0 })),
+  return { total, page, pageSize, items: items.map((i) => ({ ...i, certificates: certsByOwner.get(i.id) ?? 0 })) };
+}
+
+export async function getOrganizerDetail(actor: Actor, userId: string) {
+  assertAdmin(actor);
+  const user = await db.user.findFirst({
+    where: { id: userId, role: "HOST" },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      emailVerified: true,
+      createdAt: true,
+      suspendedAt: true,
+      organizerProfile: true,
+      _count: { select: { templates: true } },
+    },
+  });
+  if (!user) throw new AppError("NOT_FOUND", "Organizer not found.");
+  const [events, certificates, history] = await Promise.all([
+    db.event.findMany({
+      where: { createdById: userId },
+      orderBy: { date: "desc" },
+      take: 50,
+      include: { _count: { select: { registrations: true, attendances: true, certificates: true } } },
+    }),
+    db.certificate.count({ where: { event: { createdById: userId } } }),
+    db.auditLog.findMany({
+      where: { entityId: userId, action: { in: ["ORGANIZER_SUSPENDED", "ORGANIZER_REACTIVATED"] } },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      include: { user: { select: { name: true } } },
+    }),
+  ]);
+  return { user, events, certificates, history };
+}
+
+/**
+ * Suspend an organizer. They are signed out immediately and cannot sign in; their public pages
+ * and check-in links stop working. Nothing is deleted, so reactivating restores everything.
+ */
+export async function suspendOrganizer(actor: Actor, userId: string, reason?: string) {
+  assertAdmin(actor);
+  const target = await db.user.findUnique({ where: { id: userId }, select: { id: true, role: true, suspendedAt: true } });
+  if (!target || target.role !== "HOST") throw new AppError("NOT_FOUND", "Organizer not found.");
+  if (target.suspendedAt) return;
+  await db.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: userId }, data: { suspendedAt: new Date() } });
+    await tx.session.deleteMany({ where: { userId } });
+    await writeAudit(
+      {
+        userId: actor.id,
+        action: "ORGANIZER_SUSPENDED",
+        entityType: "User",
+        entityId: userId,
+        metadata: { reason: reason?.trim().slice(0, 500) || null },
+      },
+      tx,
+    );
+  });
+}
+
+export async function reactivateOrganizer(actor: Actor, userId: string) {
+  assertAdmin(actor);
+  const target = await db.user.findUnique({ where: { id: userId }, select: { id: true, role: true, suspendedAt: true } });
+  if (!target || target.role !== "HOST") throw new AppError("NOT_FOUND", "Organizer not found.");
+  if (!target.suspendedAt) return;
+  await db.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: userId }, data: { suspendedAt: null } });
+    await writeAudit({ userId: actor.id, action: "ORGANIZER_REACTIVATED", entityType: "User", entityId: userId }, tx);
+  });
+}
+
+/** Every event on the platform, with its organizer. Read-only oversight. */
+export async function listAllEvents(
+  actor: Actor,
+  opts: { q?: string; status?: EventStatus; page?: number; pageSize?: number } = {},
+) {
+  assertAdmin(actor);
+  const pageSize = opts.pageSize ?? 25;
+  const page = Math.max(1, opts.page ?? 1);
+  const q = opts.q?.trim();
+  const where: Prisma.EventWhereInput = {
+    ...(opts.status ? { status: opts.status } : {}),
+    ...(q
+      ? {
+          OR: [
+            { name: { contains: q, mode: "insensitive" } },
+            { createdBy: { name: { contains: q, mode: "insensitive" } } },
+            { createdBy: { email: { contains: q.toLowerCase() } } },
+          ],
+        }
+      : {}),
   };
+  const [total, items] = await Promise.all([
+    db.event.count({ where }),
+    db.event.findMany({
+      where,
+      orderBy: { date: "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: {
+        createdBy: { select: { id: true, name: true, suspendedAt: true, organizerProfile: { select: { slug: true } } } },
+        _count: { select: { registrations: true, attendances: true, certificates: true } },
+      },
+    }),
+  ]);
+  return { total, page, pageSize, items };
+}
+
+export async function getAdminEventDetail(actor: Actor, eventId: string) {
+  assertAdmin(actor);
+  const event = await db.event.findUnique({
+    where: { id: eventId },
+    include: {
+      createdBy: { select: { id: true, name: true, email: true, suspendedAt: true, organizerProfile: { select: { slug: true } } } },
+      certificateTemplate: { select: { id: true, name: true } },
+    },
+  });
+  if (!event) throw new AppError("NOT_FOUND", "Event not found.");
+  const [stats, activity] = await Promise.all([
+    getEventStats(eventId),
+    db.auditLog.findMany({
+      where: { entityId: eventId },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      include: { user: { select: { name: true } } },
+    }),
+  ]);
+  return { event, stats, activity };
 }

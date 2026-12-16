@@ -10,8 +10,23 @@
 - Password reset (`/auth/forgot-password`, `/auth/reset-password`) and email verification
   (`REQUIRE_EMAIL_VERIFICATION=true`) send mail through SMTP. The reset request response is identical for known
   and unknown emails.
-- `src/proxy.ts` only redirects visitors without a session cookie away from `/admin`. Real authorization happens
-  in every page, action and route handler.
+- `src/proxy.ts` only redirects visitors without a session cookie away from `/organizer` and `/admin`. Real
+  authorization happens in every page, action and route handler.
+
+## Two dashboards, split by role
+
+| Role | Dashboard | What it is for |
+| --- | --- | --- |
+| `HOST` (organizer) | `/organizer` | Their own events, participants, attendance, templates, certificates and public page |
+| `ADMIN` (platform admin) | `/admin` | Oversight of the whole platform: organizers, all events, all certificates, audit logs |
+
+- After sign-in, `/dashboard` sends each role to its own area. Visiting the other role's area redirects to your own
+  dashboard (`requirePageOrganizer`, `requirePageAdmin`).
+- The platform admin is not an organizer: it has no events, templates or public page of its own. It is created with
+  `npm run admin:create`, never through sign-up.
+- Suspension: the platform admin can suspend an organizer. `getCurrentUser` treats a suspended user as signed out, a
+  `session.create.before` hook rejects sign-in (after the password check, so it cannot be used to probe accounts), and
+  existing sessions are deleted. Suspension is reversible and deletes nothing.
 
 ## Authorization
 

@@ -35,8 +35,8 @@ export async function createTemplateAction(_prev: FormState | null, fd: FormData
       image: image!,
       configuration: parseConfig(fd),
     });
-    revalidatePath("/admin/templates");
-    redirect(`/admin/templates/${template.id}`);
+    revalidatePath("/organizer/templates");
+    redirect(`/organizer/templates/${template.id}`);
   });
 }
 
@@ -49,8 +49,8 @@ export async function updateTemplateAction(templateId: string, _prev: FormState 
       image: await readImage(fd, false),
       configuration: parseConfig(fd),
     });
-    revalidatePath("/admin/templates");
-    revalidatePath(`/admin/templates/${templateId}`);
+    revalidatePath("/organizer/templates");
+    revalidatePath(`/organizer/templates/${templateId}`);
     return { ok: true, message: "Template saved." };
   });
 }

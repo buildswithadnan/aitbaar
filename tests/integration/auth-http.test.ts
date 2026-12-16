@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { auth } from "@/lib/auth/auth";
 import { db } from "@/lib/db/client";
+import { clearTestAuthRateLimits } from "../helpers/cleanup";
 
 const run = `http${Date.now().toString(36)}`;
 const ORIGIN = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
@@ -26,8 +27,7 @@ afterAll(async () => {
   if (previousRegistration === undefined) delete process.env.ALLOW_REGISTRATION;
   else process.env.ALLOW_REGISTRATION = previousRegistration;
   await db.user.deleteMany({ where: { email: { endsWith: `${run}@aitbaar-test.example` } } });
-  // Better Auth keys its limiter rows by "<ip>|<path>"; requests without a forwarded IP use 127.0.0.1.
-  await db.rateLimit.deleteMany({ where: { OR: [{ key: { contains: "10.77." } }, { key: { startsWith: "127.0.0.1|" } }] } });
+  await clearTestAuthRateLimits(["10.77."]);
   await db.$disconnect();
 });
 

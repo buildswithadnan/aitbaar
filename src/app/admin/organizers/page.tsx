@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requirePageAdmin } from "@/lib/auth/authorization";
 import { listOrganizers } from "@/server/services/organizer.service";
 import { Badge, Button, EmptyState, formatDate, Input, PageHeader, Pagination, TableWrap, td, th } from "@/components/ui";
@@ -12,9 +13,9 @@ export default async function OrganizersPage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageHeader title="Organizers" description="Everyone who has signed up to run events on Aitbaar." />
+      <PageHeader title="Organizers" description="Everyone who has signed up to run events on Aitbaar. Open an organizer to review their events or suspend their account." />
       <form className="mb-4 flex max-w-md gap-2" role="search">
-        <Input name="q" defaultValue={sp.q} placeholder="Search name or email" aria-label="Search organizers" />
+        <Input name="q" defaultValue={sp.q} placeholder="Search name, email or page address" aria-label="Search organizers" />
         <Button type="submit" variant="secondary">Search</Button>
       </form>
       {items.length === 0 ? (
@@ -31,14 +32,14 @@ export default async function OrganizersPage({ searchParams }: { searchParams: P
               <th className={th}>Events</th>
               <th className={th}>Templates</th>
               <th className={th}>Certificates</th>
-              <th className={th}>Email</th>
+              <th className={th}>Status</th>
             </tr>
           </thead>
           <tbody>
             {items.map((o) => (
               <tr key={o.id}>
                 <td className={td}>
-                  <div className="font-medium">{o.name}</div>
+                  <Link href={`/admin/organizers/${o.id}`} className="font-medium text-brand underline">{o.name}</Link>
                   <div className="text-xs text-muted">{o.email}</div>
                 </td>
                 <td className={td}>{formatDate(o.createdAt)}</td>
@@ -46,7 +47,10 @@ export default async function OrganizersPage({ searchParams }: { searchParams: P
                 <td className={`${td} tabular-nums`}>{o._count.templates}</td>
                 <td className={`${td} tabular-nums`}>{o.certificates}</td>
                 <td className={td}>
-                  <Badge tone={o.emailVerified ? "ok" : "neutral"}>{o.emailVerified ? "Verified" : "Unverified"}</Badge>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Badge tone={o.suspendedAt ? "bad" : "ok"}>{o.suspendedAt ? "Suspended" : "Active"}</Badge>
+                    {!o.emailVerified && <Badge>Unverified</Badge>}
+                  </div>
                 </td>
               </tr>
             ))}

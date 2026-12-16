@@ -5,6 +5,12 @@ export function getAppUrl(): string {
 }
 
 export const attendanceUrl = (token: string) => `${getAppUrl()}/attendance/${token}`;
+export const organizerPath = (slug: string) => `/o/${encodeURIComponent(slug)}`;
+export const eventPublicPath = (organizerSlug: string, eventSlug: string) =>
+  `/o/${encodeURIComponent(organizerSlug)}/${encodeURIComponent(eventSlug)}`;
+export const organizerUrl = (slug: string) => `${getAppUrl()}${organizerPath(slug)}`;
+export const eventPublicUrl = (organizerSlug: string, eventSlug: string) =>
+  `${getAppUrl()}${eventPublicPath(organizerSlug, eventSlug)}`;
 export const verificationUrl = (certificateId: string) =>
   `${getAppUrl()}/verify/${encodeURIComponent(certificateId)}`;
 

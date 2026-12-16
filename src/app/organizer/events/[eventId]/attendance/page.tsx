@@ -77,6 +77,9 @@ export default async function AttendancePage({
               <ButtonLink variant="secondary" href={url} target="_blank" rel="noreferrer">
                 Open page
               </ButtonLink>
+              <ButtonLink variant="secondary" href={`/organizer/events/${eventId}/checkin`}>
+                Show on screen
+              </ButtonLink>
             </div>
           </div>
         </div>

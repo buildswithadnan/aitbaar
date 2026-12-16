@@ -4,6 +4,7 @@ import { createAuthMiddleware, APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { db } from "@/lib/db/client";
 import { sendEmail } from "@/lib/email";
+import { ensureOrganizerProfile } from "@/server/services/organizer-profile.service";
 
 export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL,
@@ -50,6 +51,32 @@ export const auth = betterAuth({
     defaultCookieAttributes: { httpOnly: true, sameSite: "lax" },
   },
   rateLimit: { enabled: true, storage: "database", window: 60, max: 30 },
+  databaseHooks: {
+    user: {
+      create: {
+        // Every new organizer gets a public page straight away.
+        after: async (user) => {
+          try {
+            await ensureOrganizerProfile({ id: user.id, name: user.name });
+          } catch (error) {
+            // Non-fatal: the profile is created again on the organizer's first dashboard visit.
+            console.error("[auth] could not create organizer profile", error);
+          }
+        },
+      },
+    },
+    session: {
+      create: {
+        // Runs after the password has been verified, so it cannot be used to probe for accounts.
+        before: async (session) => {
+          const user = await db.user.findUnique({ where: { id: session.userId }, select: { suspendedAt: true } });
+          if (user?.suspendedAt) {
+            throw new APIError("FORBIDDEN", { message: "This account has been suspended. Contact the platform administrator." });
+          }
+        },
+      },
+    },
+  },
   hooks: {
     // Organizer sign-up is open by default and can be switched off with ALLOW_REGISTRATION=false.
     // It can only ever create HOST users; the platform ADMIN is created with `npm run admin:create`.

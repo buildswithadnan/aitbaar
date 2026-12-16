@@ -13,7 +13,7 @@ const TABS = [
 
 export function EventTabs({ eventId }: { eventId: string }) {
   const pathname = usePathname();
-  const base = `/admin/events/${eventId}`;
+  const base = `/organizer/events/${eventId}`;
   return (
     <nav aria-label="Event sections" className="flex gap-1 overflow-x-auto border-b border-line">
       {TABS.map((t) => {

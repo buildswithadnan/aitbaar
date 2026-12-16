@@ -8,8 +8,8 @@ export interface NavAction extends NavLink {
 }
 
 export interface SiteNavInput {
-  /** A staff (organizer or platform admin) session exists. */
-  signedInStaff: boolean;
+  /** Dashboard of the signed-in staff member (/organizer or /admin), or null when signed out. */
+  dashboardHref: string | null;
   /** A participant has verified their email in the certificate portal. */
   hasParticipantSession: boolean;
   registrationOpen: boolean;
@@ -33,8 +33,8 @@ export function getSiteNav(input: SiteNavInput): { links: NavLink[]; actions: Na
       ]
     : [portal, { href: "/verify", label: "Verify a certificate" }];
 
-  const actions: NavAction[] = input.signedInStaff
-    ? [{ href: "/admin", label: "Dashboard", primary: true }]
+  const actions: NavAction[] = input.dashboardHref
+    ? [{ href: input.dashboardHref, label: "Dashboard", primary: true }]
     : [
         { href: "/auth/login", label: "Sign in" },
         ...(input.registrationOpen ? [{ href: "/auth/register", label: "Create organizer account", primary: true }] : []),

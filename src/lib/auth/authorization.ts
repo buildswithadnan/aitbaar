@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth/auth";
 import { db } from "@/lib/db/client";
 import { AppError } from "@/lib/errors";
 import { assertAdmin, assertEventAccess, type Actor } from "./access";
+import { dashboardPathFor } from "./paths";
 
 export type AuthUser = Actor;
 
@@ -12,11 +13,13 @@ export type AuthUser = Actor;
 export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
-  // Role is always read from the database, never from client-controllable data.
-  return db.user.findUnique({
+  // Role and suspension are always read from the database, never from client-controllable data.
+  const user = await db.user.findUnique({
     where: { id: session.user.id },
-    select: { id: true, name: true, email: true, role: true },
+    select: { id: true, name: true, email: true, role: true, suspendedAt: true },
   });
+  if (!user || user.suspendedAt) return null;
+  return { id: user.id, name: user.name, email: user.email, role: user.role };
 });
 
 /** Any signed-in staff user (HOST or ADMIN). */
@@ -52,9 +55,17 @@ export async function requirePageUser(): Promise<AuthUser> {
   return user;
 }
 
+/** Platform admin pages (/admin). Organizers are sent to their own dashboard. */
 export async function requirePageAdmin(): Promise<AuthUser> {
   const user = await requirePageUser();
-  if (user.role !== "ADMIN") notFound();
+  if (user.role !== "ADMIN") redirect(dashboardPathFor(user.role));
+  return user;
+}
+
+/** Organizer pages (/organizer). The platform admin is sent to /admin. */
+export async function requirePageOrganizer(): Promise<AuthUser> {
+  const user = await requirePageUser();
+  if (user.role !== "HOST") redirect(dashboardPathFor(user.role));
   return user;
 }
 

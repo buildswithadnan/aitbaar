@@ -32,7 +32,7 @@ export async function createEventAction(_prev: FormState | null, fd: FormData): 
   return formAction(async () => {
     const actor = await requireHost();
     const event = await createEvent(actor, eventFields(fd));
-    redirect(`/admin/events/${event.id}`);
+    redirect(`/organizer/events/${event.id}`);
   });
 }
 
@@ -40,7 +40,7 @@ export async function updateEventAction(eventId: string, _prev: FormState | null
   return formAction(async () => {
     const actor = await requireHost();
     await updateEvent(actor, eventId, eventFields(fd));
-    revalidatePath(`/admin/events/${eventId}`, "layout");
+    revalidatePath(`/organizer/events/${eventId}`, "layout");
     return { ok: true, message: "Event updated." };
   });
 }
@@ -48,21 +48,21 @@ export async function updateEventAction(eventId: string, _prev: FormState | null
 export async function transitionEventAction(eventId: string, to: EventStatus): Promise<FormState> {
   return formAction(async () => {
     await transitionEvent(await requireHost(), eventId, to);
-    revalidatePath(`/admin/events/${eventId}`, "layout");
+    revalidatePath(`/organizer/events/${eventId}`, "layout");
   });
 }
 
 export async function openAttendanceAction(eventId: string): Promise<FormState> {
   return formAction(async () => {
     await openAttendance(await requireHost(), eventId);
-    revalidatePath(`/admin/events/${eventId}`, "layout");
+    revalidatePath(`/organizer/events/${eventId}`, "layout");
   });
 }
 
 export async function closeAttendanceAction(eventId: string): Promise<FormState> {
   return formAction(async () => {
     await closeAttendance(await requireHost(), eventId);
-    revalidatePath(`/admin/events/${eventId}`, "layout");
+    revalidatePath(`/organizer/events/${eventId}`, "layout");
   });
 }
 
@@ -77,7 +77,7 @@ export async function certificateSettingsAction(
       enabled: fd.get("enabled") === "on",
       templateId: str(fd, "templateId") || null,
     });
-    revalidatePath(`/admin/events/${eventId}`, "layout");
+    revalidatePath(`/organizer/events/${eventId}`, "layout");
     return { ok: true, message: "Certificate settings saved." };
   });
 }
@@ -89,7 +89,7 @@ export async function manualAttendanceAction(
 ): Promise<FormState> {
   return formAction(async () => {
     await setAttendanceManually(await requireHost(), eventId, participantId, present);
-    revalidatePath(`/admin/events/${eventId}`, "layout");
+    revalidatePath(`/organizer/events/${eventId}`, "layout");
   });
 }
 
@@ -140,7 +140,7 @@ export async function commitImportAction(eventId: string, _prev: FormState | nul
     const csv = str(fd, "csv");
     if (!csv) throw new AppError("INVALID_INPUT", "Nothing to import.");
     const summary = await importParticipants(actor, eventId, csv);
-    revalidatePath(`/admin/events/${eventId}`, "layout");
+    revalidatePath(`/organizer/events/${eventId}`, "layout");
     return { ok: true, data: summary };
   });
 }
@@ -148,6 +148,7 @@ export async function commitImportAction(eventId: string, _prev: FormState | nul
 export async function revokeCertificateAction(certificateId: string, _prev: FormState | null, fd: FormData): Promise<FormState> {
   return formAction(async () => {
     await revokeCertificate(await requireHost(), certificateId, str(fd, "reason") || undefined);
+    revalidatePath("/organizer/certificates");
     revalidatePath("/admin/certificates");
     return { ok: true, message: "Certificate revoked." };
   });

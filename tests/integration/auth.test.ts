@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { auth } from "@/lib/auth/auth";
 import { db } from "@/lib/db/client";
 import { createPrisma, upsertCredentialUser } from "../../prisma/lib";
+import { clearTestAuthRateLimits } from "../helpers/cleanup";
 
 const run = `auth${Date.now().toString(36)}`;
 const email = (n: string) => `${n}.${run}@aitbaar-test.example`;
@@ -16,6 +17,7 @@ afterAll(async () => {
   if (previousRegistration === undefined) delete process.env.ALLOW_REGISTRATION;
   else process.env.ALLOW_REGISTRATION = previousRegistration;
   await db.user.deleteMany({ where: { email: { endsWith: `${run}@aitbaar-test.example` } } }); // cascades sessions and accounts
+  await clearTestAuthRateLimits();
   await db.$disconnect();
 });
 
