@@ -1,6 +1,6 @@
 import { requireEventAccess } from "@/lib/auth/authorization";
 import { db } from "@/lib/db/client";
-import { toErrorResponse } from "@/lib/errors";
+import { AppError, toErrorResponse } from "@/lib/errors";
 import { attendanceUrl, eventPublicUrl, qrPngBuffer } from "@/lib/qr";
 import { ensureOrganizerProfile } from "@/server/services/organizer-profile.service";
 
@@ -15,13 +15,26 @@ export async function GET(req: Request, ctx: { params: Promise<{ eventId: string
     await requireEventAccess(eventId);
     const event = await db.event.findUniqueOrThrow({
       where: { id: eventId },
-      select: { attendanceToken: true, slug: true, createdBy: { select: { id: true, name: true } } },
+      select: {
+        attendanceToken: true,
+        slug: true,
+        checkInMode: true,
+        createdBy: { select: { id: true, name: true } },
+        days: { select: { id: true, attendanceToken: true } },
+      },
     });
-    const forPage = new URL(req.url).searchParams.get("for") === "page";
+    const params = new URL(req.url).searchParams;
+    const forPage = params.get("for") === "page";
+    const dayId = params.get("day");
     let target: string;
     if (forPage) {
       const profile = await ensureOrganizerProfile(event.createdBy);
       target = eventPublicUrl(profile.slug, event.slug);
+    } else if (event.checkInMode === "DAY_LINKS") {
+      // Each day has its own link; the event-wide one does nothing in this mode, so never draw a QR for it.
+      const day = event.days.find((d) => d.id === dayId);
+      if (!day?.attendanceToken) throw new AppError("INVALID_INPUT", "This event uses a separate check-in link for each day. Choose a day.");
+      target = attendanceUrl(day.attendanceToken);
     } else {
       target = attendanceUrl(event.attendanceToken);
     }

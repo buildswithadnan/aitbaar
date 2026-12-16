@@ -1,104 +1,132 @@
+import Link from "next/link";
 import { requirePageEventAccess } from "@/lib/auth/authorization";
-import { getAttendance } from "@/server/services/attendance.service";
+import { getAttendance, type AttendanceFilter } from "@/server/services/attendance.service";
 import { getEvent } from "@/server/services/event.service";
-import { attendanceUrl } from "@/lib/qr";
+import { formatShortDate } from "@/lib/events/schedule";
 import {
-  Badge, Button, ButtonLink, Card, EmptyState, formatDateTime, Input, Notice, Pagination, Select, StatCard, TableWrap, td, th,
+  Badge, Button, ButtonLink, EmptyState, formatDateTime, Input, Pagination, Select, StatCard, TableWrap, td, th,
 } from "@/components/ui";
-import { CopyButton } from "@/components/client";
-import { AttendanceToggle, AutoRefresh, ManualToggle } from "@/features/attendance/controls";
+import { AutoRefresh, DayCellToggle, ManualToggle } from "@/features/attendance/controls";
+import { CheckInLinks } from "@/features/attendance/check-in-links";
 
 export const metadata = { title: "Attendance" };
 
-type Filter = "all" | "present" | "absent";
+const FILTERS: AttendanceFilter[] = ["all", "present", "absent", "complete", "partial"];
 
 export default async function AttendancePage({
   params,
   searchParams,
 }: {
   params: Promise<{ eventId: string }>;
-  searchParams: Promise<{ q?: string; filter?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; filter?: string; day?: string; page?: string }>;
 }) {
   const { eventId } = await params;
   const sp = await searchParams;
   const user = await requirePageEventAccess(eventId);
-  const filter: Filter = sp.filter === "present" || sp.filter === "absent" ? sp.filter : "all";
-  const page = Math.max(1, Number(sp.page) || 1);
+  const event = await getEvent(user, eventId);
+  const multi = event.days.length > 1;
 
-  const [event, att] = await Promise.all([
-    getEvent(user, eventId),
-    getAttendance(user, eventId, { q: sp.q, filter, page }),
-  ]);
-  const open = event.attendanceStatus === "OPEN";
-  const canOpen = event.status === "PUBLISHED" || event.status === "ATTENDANCE_CLOSED" || event.status === "ONGOING";
-  const url = attendanceUrl(event.attendanceToken);
-  const qs = (p: number) =>
-    `?page=${p}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}${filter !== "all" ? `&filter=${filter}` : ""}`;
+  // A one-day event always looks at its only day. A multi-day event looks at one chosen day, or at all days together.
+  const chosen = multi ? event.days.find((d) => d.id === sp.day) : event.days[0];
+  const filter: AttendanceFilter = (FILTERS as string[]).includes(sp.filter ?? "") ? (sp.filter as AttendanceFilter) : "all";
+  const page = Math.max(1, Number(sp.page) || 1);
+  const att = await getAttendance(user, eventId, { q: sp.q, filter, dayId: chosen?.id, page });
+
+  const anyOpen = event.days.some((d) => d.attendanceStatus === "OPEN");
+  const canOpen = event.status === "PUBLISHED" || event.status === "ATTENDANCE_CLOSED" || event.status === "ONGOING" || event.status === "ATTENDANCE_OPEN";
+
+  const qs = (patch: Record<string, string | undefined>) => {
+    const next = { q: sp.q, filter: filter !== "all" ? filter : undefined, day: chosen && multi ? chosen.id : undefined, ...patch };
+    const query = Object.entries(next).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v as string)}`).join("&");
+    return query ? `?${query}` : "";
+  };
 
   return (
     <div className="space-y-8">
-      <AutoRefresh enabled={open} />
-      <Card className="p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 className="text-base font-semibold">Attendance link</h2>
-            <p className="mt-1 text-sm text-muted">Share this link or QR code with participants. Only registered emails can check in.</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <Badge tone={open ? "ok" : "neutral"}>{open ? "Open" : "Closed"}</Badge>
-            <AttendanceToggle eventId={eventId} open={open} canOpen={canOpen} />
-          </div>
-        </div>
-        {!open && !canOpen && (
-          <div className="mt-4">
-            <Notice tone="warn">
-              {event.status === "DRAFT"
-                ? "Publish the event from the Overview tab before opening attendance."
-                : "Attendance cannot be reopened for a completed event."}
-            </Notice>
-          </div>
-        )}
-        <div className="mt-5 flex flex-wrap items-start gap-6">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={`/api/events/${eventId}/qr`}
-            alt="QR code for the attendance link"
-            width={160}
-            height={160}
-            className="rounded border border-line"
-          />
-          <div className="min-w-64 flex-1 space-y-3">
-            <Input readOnly value={url} aria-label="Attendance URL" />
-            <div className="flex flex-wrap gap-2">
-              <CopyButton value={url} label="Copy link" />
-              <ButtonLink variant="secondary" href={`/api/events/${eventId}/qr`} download={`attendance-${event.slug}.png`} prefetch={false}>
-                Download QR
-              </ButtonLink>
-              <ButtonLink variant="secondary" href={url} target="_blank" rel="noreferrer">
-                Open page
-              </ButtonLink>
-              <ButtonLink variant="secondary" href={`/organizer/events/${eventId}/checkin`}>
-                Show on screen
-              </ButtonLink>
-            </div>
-          </div>
-        </div>
-      </Card>
+      <AutoRefresh enabled={anyOpen} />
+      {!canOpen && !anyOpen && event.status === "DRAFT" && (
+        <p className="rounded-md border border-amber-200 bg-warn-soft px-3 py-2.5 text-sm text-warn" role="status">
+          Publish the event from the Overview tab before opening check-in.
+        </p>
+      )}
+      {event.status === "COMPLETED" && (
+        <p className="rounded-md border border-line bg-surface px-3 py-2.5 text-sm" role="status">
+          This event is completed, so check-in cannot be reopened.
+        </p>
+      )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <CheckInLinks
+        eventId={eventId}
+        eventSlug={event.slug}
+        eventToken={event.attendanceToken}
+        mode={event.checkInMode}
+        canOpen={canOpen}
+        days={event.days.map((d) => ({
+          id: d.id,
+          dayNumber: d.dayNumber,
+          label: d.label,
+          attendanceStatus: d.attendanceStatus,
+          attendanceToken: d.attendanceToken,
+        }))}
+      />
+
+      <div className={`grid grid-cols-2 gap-3 ${multi ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
         <StatCard label="Registered" value={att.stats.registered} />
-        <StatCard label="Present" value={att.stats.present} />
-        <StatCard label="Absent" value={att.stats.absent} />
-        <StatCard label="Attendance rate" value={`${att.stats.attendanceRate}%`} />
+        <StatCard
+          label={chosen && multi ? `Present on day ${chosen.dayNumber}` : "Present"}
+          value={chosen && multi ? att.stats.perDay.find((d) => d.dayId === chosen.id)?.present ?? 0 : att.stats.present}
+          hint={multi && !chosen ? "At least one day" : undefined}
+        />
+        <StatCard label="Absent" value={chosen && multi ? Math.max(0, att.stats.registered - (att.stats.perDay.find((d) => d.dayId === chosen.id)?.present ?? 0)) : att.stats.absent} />
+        <StatCard
+          label="Attendance rate"
+          value={`${
+            chosen && multi && att.stats.registered
+              ? Math.round(((att.stats.perDay.find((d) => d.dayId === chosen.id)?.present ?? 0) / att.stats.registered) * 1000) / 10
+              : att.stats.attendanceRate
+          }%`}
+        />
+        {multi && <StatCard label="Attended every day" value={att.stats.attendedAllDays} hint={`of ${att.stats.totalDays} days`} />}
       </div>
 
       <div>
+        {multi && (
+          <nav aria-label="Choose a day" className="mb-4 flex flex-wrap gap-2">
+            <Link
+              href={qs({ day: undefined, filter: undefined, page: undefined })}
+              aria-current={!chosen ? "page" : undefined}
+              className={`inline-flex min-h-9 items-center rounded-full border px-4 text-sm font-medium ${!chosen ? "border-brand bg-brand text-white" : "border-line hover:bg-surface"}`}
+            >
+              All days
+            </Link>
+            {event.days.map((d) => {
+              const active = chosen?.id === d.id;
+              const count = att.stats.perDay.find((x) => x.dayId === d.id)?.present ?? 0;
+              return (
+                <Link
+                  key={d.id}
+                  href={qs({ day: d.id, filter: undefined, page: undefined })}
+                  aria-current={active ? "page" : undefined}
+                  className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-4 text-sm font-medium ${active ? "border-brand bg-brand text-white" : "border-line hover:bg-surface"}`}
+                >
+                  Day {d.dayNumber}
+                  <span className={`text-xs ${active ? "text-white" : "text-muted"}`}>{formatShortDate(d.date)} · {count}</span>
+                  {d.attendanceStatus === "OPEN" && <span className="size-2 rounded-full bg-ok" title="Check-in open" aria-label="Check-in open" />}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
+
         <form className="mb-4 flex flex-wrap gap-2" role="search">
+          {chosen && multi && <input type="hidden" name="day" value={chosen.id} />}
           <Input name="q" defaultValue={sp.q} placeholder="Search participants" aria-label="Search participants" className="max-w-xs" />
-          <Select name="filter" defaultValue={filter} aria-label="Filter by status" className="w-40">
+          <Select name="filter" defaultValue={filter} aria-label="Filter by status" className="w-56">
             <option value="all">All</option>
-            <option value="present">Present</option>
-            <option value="absent">Absent</option>
+            <option value="present">{multi && !chosen ? "Attended at least one day" : "Present"}</option>
+            <option value="absent">{multi && !chosen ? "Attended no day" : "Absent"}</option>
+            {multi && !chosen && <option value="complete">Attended every day</option>}
+            {multi && !chosen && <option value="partial">Attended some days</option>}
           </Select>
           <Button type="submit" variant="secondary">Apply</Button>
           <ButtonLink variant="secondary" href={`/api/events/${eventId}/participants/export`} prefetch={false}>
@@ -108,6 +136,48 @@ export default async function AttendancePage({
 
         {att.items.length === 0 ? (
           <EmptyState title="No participants to show" description="Import registered participants on the Participants tab." />
+        ) : multi && !chosen ? (
+          // All days: one column per day. Each cell can be corrected by hand.
+          <TableWrap>
+            <thead>
+              <tr>
+                <th className={th}>Name</th>
+                <th className={th}>Email</th>
+                {event.days.map((d) => (
+                  <th key={d.id} className={`${th} text-center`}>Day {d.dayNumber}</th>
+                ))}
+                <th className={`${th} text-center`}>Days attended</th>
+              </tr>
+            </thead>
+            <tbody>
+              {att.items.map((p) => (
+                <tr key={p.participantId}>
+                  <td className={`${td} font-medium`}>{p.name}</td>
+                  <td className={td}>{p.email}</td>
+                  {event.days.map((d) => {
+                    const cell = p.perDay.find((x) => x.dayId === d.id);
+                    return (
+                      <td key={d.id} className={`${td} text-center`} title={cell?.checkedInAt ? formatDateTime(cell.checkedInAt) : undefined}>
+                        <DayCellToggle
+                          eventId={eventId}
+                          participantId={p.participantId}
+                          dayId={d.id}
+                          dayNumber={d.dayNumber}
+                          present={Boolean(cell?.present)}
+                          name={p.name}
+                        />
+                      </td>
+                    );
+                  })}
+                  <td className={`${td} text-center tabular-nums`}>
+                    <Badge tone={p.daysAttended === att.days.length ? "ok" : p.daysAttended > 0 ? "brand" : "neutral"}>
+                      {p.daysAttended} / {att.days.length}
+                    </Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </TableWrap>
         ) : (
           <TableWrap>
             <thead>
@@ -131,14 +201,14 @@ export default async function AttendancePage({
                   </td>
                   <td className={td}>{p.checkedInAt ? formatDateTime(p.checkedInAt) : "—"}</td>
                   <td className={`${td} text-right`}>
-                    <ManualToggle eventId={eventId} participantId={p.participantId} present={p.status === "PRESENT"} />
+                    <ManualToggle eventId={eventId} participantId={p.participantId} present={p.status === "PRESENT"} dayId={chosen?.id} />
                   </td>
                 </tr>
               ))}
             </tbody>
           </TableWrap>
         )}
-        <Pagination page={att.page} pageSize={att.pageSize} total={att.total} hrefFor={qs} />
+        <Pagination page={att.page} pageSize={att.pageSize} total={att.total} hrefFor={(p) => qs({ page: String(p) })} />
       </div>
     </div>
   );

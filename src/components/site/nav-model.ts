@@ -33,12 +33,15 @@ export function getSiteNav(input: SiteNavInput): { links: NavLink[]; actions: Na
       ]
     : [portal, { href: "/verify", label: "Verify a certificate" }];
 
+  // An attendee who has verified their email is not an organizer: do not push organizer sign-up at them.
   const actions: NavAction[] = input.dashboardHref
     ? [{ href: input.dashboardHref, label: "Dashboard", primary: true }]
-    : [
-        { href: "/auth/login", label: "Sign in" },
-        ...(input.registrationOpen ? [{ href: "/auth/register", label: "Create organizer account", primary: true }] : []),
-      ];
+    : input.hasParticipantSession
+      ? [{ href: "/auth/login", label: "Organizer sign in" }]
+      : [
+          { href: "/auth/login", label: "Sign in" },
+          ...(input.registrationOpen ? [{ href: "/auth/register", label: "Create organizer account", primary: true }] : []),
+        ];
 
   return { links, actions };
 }

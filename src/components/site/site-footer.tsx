@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Brand } from "@/components/ui";
 import { registrationOpen } from "@/lib/auth/registration";
+import { getSiteNav } from "./nav-model";
+import { getSiteState } from "./site-state";
 
 interface Props {
   /** full: link columns (landing). compact: one row of links. minimal: a single line of text. */
@@ -9,7 +11,7 @@ interface Props {
 
 const link = "text-muted hover:text-ink";
 
-export function SiteFooter({ variant = "compact" }: Props) {
+export async function SiteFooter({ variant = "compact" }: Props) {
   if (variant === "minimal") {
     return (
       <footer className="border-t border-line bg-white py-4 text-center text-xs text-muted">
@@ -19,6 +21,13 @@ export function SiteFooter({ variant = "compact" }: Props) {
   }
 
   const open = registrationOpen();
+  // Same label rule as the header, so the two never disagree.
+  const portalLabel = getSiteNav({
+    dashboardHref: null,
+    hasParticipantSession: (await getSiteState()).hasParticipantSession,
+    registrationOpen: open,
+    landing: false,
+  }).links[0].label;
 
   if (variant === "compact") {
     return (
@@ -30,7 +39,7 @@ export function SiteFooter({ variant = "compact" }: Props) {
           </div>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2">
             <Link href="/" className={link}>Home</Link>
-            <Link href="/certificates" className={link}>Get my certificate</Link>
+            <Link href="/certificates" className={link}>{portalLabel}</Link>
             <Link href="/verify" className={link}>Verify a certificate</Link>
             <Link href="/auth/login" className={link}>Organizer sign in</Link>
           </nav>
@@ -60,7 +69,7 @@ export function SiteFooter({ variant = "compact" }: Props) {
         <nav aria-label="Participants">
           <p className="font-semibold">Participants</p>
           <ul className="mt-3 space-y-2">
-            <li><Link href="/certificates" className={link}>Get my certificate</Link></li>
+            <li><Link href="/certificates" className={link}>{portalLabel}</Link></li>
             <li><Link href="/verify" className={link}>Verify a certificate</Link></li>
           </ul>
         </nav>

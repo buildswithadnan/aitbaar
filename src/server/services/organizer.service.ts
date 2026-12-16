@@ -1,7 +1,7 @@
 import { db } from "@/lib/db/client";
 import { AppError } from "@/lib/errors";
 import { assertAdmin, type Actor } from "@/lib/auth/access";
-import { getEventStats } from "@/server/repositories/event.repository";
+import { countPresentPeople, getEventStats, withPresentCounts } from "@/server/repositories/event.repository";
 import { writeAudit } from "./audit.service";
 import type { EventStatus, Prisma } from "@/generated/prisma/client";
 
@@ -19,12 +19,12 @@ export async function getPlatformSummary(actor: Actor) {
       db.event.count(),
       db.event.count({ where: { attendanceStatus: "OPEN" } }),
       db.registration.count(),
-      db.attendance.count(),
+      countPresentPeople(), // people who attended, once per event (not once per day)
       db.certificate.count(),
       db.certificate.count({ where: { status: "REVOKED" } }),
       db.certificateTemplate.count(),
     ]);
-  const [recentOrganizers, recentEvents, live] = await Promise.all([
+  const [recentOrganizers, recentEventsRaw, liveRaw] = await Promise.all([
     db.user.findMany({
       where: { role: "HOST" },
       orderBy: { createdAt: "desc" },
@@ -36,16 +36,17 @@ export async function getPlatformSummary(actor: Actor) {
       take: 6,
       include: {
         createdBy: { select: { id: true, name: true } },
-        _count: { select: { registrations: true, attendances: true, certificates: true } },
+        _count: { select: { registrations: true, certificates: true, days: true } },
       },
     }),
     db.event.findMany({
       where: { attendanceStatus: "OPEN" },
       orderBy: { date: "desc" },
       take: 5,
-      include: { createdBy: { select: { name: true } }, _count: { select: { registrations: true, attendances: true } } },
+      include: { createdBy: { select: { name: true } }, _count: { select: { registrations: true, days: true } } },
     }),
   ]);
+  const [recentEvents, live] = await Promise.all([withPresentCounts(recentEventsRaw), withPresentCounts(liveRaw)]);
   return {
     organizers,
     suspended,
@@ -134,12 +135,12 @@ export async function getOrganizerDetail(actor: Actor, userId: string) {
     },
   });
   if (!user) throw new AppError("NOT_FOUND", "Organizer not found.");
-  const [events, certificates, history] = await Promise.all([
+  const [eventsRaw, certificates, history] = await Promise.all([
     db.event.findMany({
       where: { createdById: userId },
       orderBy: { date: "desc" },
       take: 50,
-      include: { _count: { select: { registrations: true, attendances: true, certificates: true } } },
+      include: { _count: { select: { registrations: true, certificates: true, days: true } } },
     }),
     db.certificate.count({ where: { event: { createdById: userId } } }),
     db.auditLog.findMany({
@@ -149,7 +150,7 @@ export async function getOrganizerDetail(actor: Actor, userId: string) {
       include: { user: { select: { name: true } } },
     }),
   ]);
-  return { user, events, certificates, history };
+  return { user, events: await withPresentCounts(eventsRaw), certificates, history };
 }
 
 /**
@@ -209,7 +210,7 @@ export async function listAllEvents(
         }
       : {}),
   };
-  const [total, items] = await Promise.all([
+  const [total, itemsRaw] = await Promise.all([
     db.event.count({ where }),
     db.event.findMany({
       where,
@@ -218,11 +219,11 @@ export async function listAllEvents(
       take: pageSize,
       include: {
         createdBy: { select: { id: true, name: true, suspendedAt: true, organizerProfile: { select: { slug: true } } } },
-        _count: { select: { registrations: true, attendances: true, certificates: true } },
+        _count: { select: { registrations: true, certificates: true, days: true } },
       },
     }),
   ]);
-  return { total, page, pageSize, items };
+  return { total, page, pageSize, items: await withPresentCounts(itemsRaw) };
 }
 
 export async function getAdminEventDetail(actor: Actor, eventId: string) {
@@ -232,6 +233,8 @@ export async function getAdminEventDetail(actor: Actor, eventId: string) {
     include: {
       createdBy: { select: { id: true, name: true, email: true, suspendedAt: true, organizerProfile: { select: { slug: true } } } },
       certificateTemplate: { select: { id: true, name: true } },
+      completionTemplate: { select: { id: true, name: true } },
+      days: { orderBy: { dayNumber: "asc" } },
     },
   });
   if (!event) throw new AppError("NOT_FOUND", "Event not found.");

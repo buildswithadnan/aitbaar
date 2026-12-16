@@ -35,6 +35,12 @@ describe("public header navigation", () => {
     expect(labels(links)).not.toContain("Get my certificate");
   });
 
+  it("a verified participant is not offered organizer sign-up", () => {
+    const { actions } = getSiteNav({ ...base, hasParticipantSession: true });
+    expect(labels(actions)).toEqual(["Organizer sign in"]);
+    expect(actions.some((a) => a.primary)).toBe(false);
+  });
+
   it("the landing page links to its sections; other pages link to the portal and verification", () => {
     expect(getSiteNav({ ...base, landing: true }).links.map((l) => l.href)).toEqual([
       "#how-it-works",

@@ -100,7 +100,7 @@ export default async function OrganizerDetailPage({ params }: { params: Promise<
                 </td>
                 <td className={td}>{formatDate(e.date)}</td>
                 <td className={`${td} tabular-nums`}>{e._count.registrations}</td>
-                <td className={`${td} tabular-nums`}>{e._count.attendances}</td>
+                <td className={`${td} tabular-nums`}>{e.present}</td>
                 <td className={`${td} tabular-nums`}>{e._count.certificates}</td>
                 <td className={td}><EventStatusBadge status={e.status} /></td>
               </tr>

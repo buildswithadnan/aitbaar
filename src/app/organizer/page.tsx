@@ -90,7 +90,8 @@ export default async function OrganizerDashboard() {
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{e.name}</p>
                   <p className="text-sm text-muted">
-                    {e._count.attendances} of {e._count.registrations} checked in
+                    {e.present} of {e._count.registrations} checked in
+                    {e._count.days > 1 && e.days.length > 0 ? ` · ${e.days.map((d) => `day ${d.dayNumber}`).join(", ")} open` : ""}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-2">
@@ -171,10 +172,8 @@ export default async function OrganizerDashboard() {
                     </Link>
                   </td>
                   <td className={`${td} tabular-nums`}>{e._count.registrations}</td>
-                  <td className={`${td} tabular-nums`}>{e._count.attendances}</td>
-                  <td className={`${td} tabular-nums`}>
-                    {e.certificateEnabled && e.certificateTemplateId ? e._count.attendances : 0}
-                  </td>
+                  <td className={`${td} tabular-nums`}>{e.present}</td>
+                  <td className={`${td} tabular-nums`}>{e.certificateEnabled && e.certificateTemplateId ? e.present : 0}</td>
                   <td className={`${td} tabular-nums`}>{e._count.certificates}</td>
                   <td className={td}>
                     <EventStatusBadge status={e.status} />

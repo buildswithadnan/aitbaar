@@ -24,6 +24,8 @@ const SAMPLE_VALUES: Record<Exclude<FieldType, "participantName">, string> = {
   eventDate: "October 24, 2026",
   certificateId: "CERT-HKD-2026-000921",
   organization: "Zeppelin Labs",
+  dayLabel: "Day 2 of 3 · October 25, 2026",
+  attendanceSummary: "Attended 3 of 3 days",
 };
 
 interface Props {

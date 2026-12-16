@@ -61,7 +61,7 @@ export default async function PlatformOverviewPage() {
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{e.name}</p>
                   <p className="text-sm text-muted">
-                    {e.createdBy.name} · {e._count.attendances} of {e._count.registrations} checked in
+                    {e.createdBy.name} · {e.present} of {e._count.registrations} checked in
                   </p>
                 </div>
                 <ButtonLink variant="secondary" href={`/admin/events/${e.id}`}>View</ButtonLink>
@@ -138,7 +138,7 @@ export default async function PlatformOverviewPage() {
                   </td>
                   <td className={td}>{e.createdBy.name}</td>
                   <td className={`${td} tabular-nums`}>{e._count.registrations}</td>
-                  <td className={`${td} tabular-nums`}>{e._count.attendances}</td>
+                  <td className={`${td} tabular-nums`}>{e.present}</td>
                   <td className={`${td} tabular-nums`}>{e._count.certificates}</td>
                   <td className={td}><EventStatusBadge status={e.status} /></td>
                 </tr>

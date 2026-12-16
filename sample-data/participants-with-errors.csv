@@ -1,0 +1,9 @@
+name,email,registration_id,phone,organization,role
+Uzma Noor,uzma.noor@example.com,ERR-001,+92 300 2000001,NUST,Student
+Victor Hugo,victor.hugo@example.com,ERR-002,+33 1 5550 0102,Acme Corp,Attendee
+Wendy Park,not-an-email,ERR-003,+1 415 555 0103,Globex,Attendee
+,missing.name@example.com,ERR-004,+92 300 2000004,LUMS,Student
+Xavier Cruz,,ERR-005,+34 91 555 0105,Initech,Attendee
+Yusra Aziz,uzma.noor@example.com,ERR-006,+92 300 2000006,FAST,Student
+Zain Abbas,zain.abbas@example.com,ERR-001,+92 300 2000007,IBA,Student
+Zoe Carter,zoe.carter@example.com,ERR-008,+1 646 555 0108,Hooli,Attendee

@@ -46,12 +46,16 @@ export async function participantSignOutAction(): Promise<void> {
   store.delete(PARTICIPANT_COOKIE);
 }
 
-/** The participant is taken from the verified session, never from the request body. */
-export async function generateCertificateAction(eventId: string): Promise<FormState> {
+/**
+ * The participant is taken from the verified session, never from the request body.
+ * `kind` is a day certificate (with its day) or the completion certificate; the server decides eligibility.
+ */
+export async function generateCertificateAction(eventId: string, kind: "DAY" | "COMPLETION" = "DAY", dayId?: string): Promise<FormState> {
   return formAction(async () => {
     const participant = await requireParticipant();
+    if (kind !== "DAY" && kind !== "COMPLETION") throw new AppError("INVALID_INPUT", "Invalid request.");
     await enforceRateLimit(RATE_LIMITS.certificateGenerate, participant.id);
-    const { certificate, created } = await generateCertificate({ participantId: participant.id, eventId });
+    const { certificate, created } = await generateCertificate({ participantId: participant.id, eventId, kind, dayId });
     return {
       ok: true,
       message: created ? "Your certificate is ready." : "You already have a certificate for this event.",
@@ -64,7 +68,7 @@ export async function markAttendanceAction(token: string, _prev: FormState | nul
   return formAction(async () => {
     const email = str(fd, "email");
     if (!email.trim()) throw new AppError("INVALID_INPUT", "Enter your registered email.");
-    const { eventName } = await markAttendance(token, email, { ip: await ip() });
-    return { ok: true, message: "Attendance marked successfully.", data: { eventName } };
+    const { eventName, dayNumber, totalDays } = await markAttendance(token, email, { ip: await ip() });
+    return { ok: true, message: "Attendance marked successfully.", data: { eventName, dayNumber, totalDays } };
   });
 }

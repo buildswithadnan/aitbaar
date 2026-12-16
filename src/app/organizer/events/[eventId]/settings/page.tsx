@@ -3,10 +3,9 @@ import { getEvent } from "@/server/services/event.service";
 import { Card } from "@/components/ui";
 import { EventForm } from "@/features/events/event-form";
 import { updateEventAction } from "@/features/events/actions";
+import { formatDateOnly } from "@/lib/events/schedule";
 
 export const metadata = { title: "Event settings" };
-
-const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 export default async function EventSettingsPage({ params }: { params: Promise<{ eventId: string }> }) {
   const { eventId } = await params;
@@ -19,22 +18,27 @@ export default async function EventSettingsPage({ params }: { params: Promise<{ 
         <EventForm
           action={updateEventAction.bind(null, eventId)}
           submitLabel="Save changes"
+          lockedDayIds={event.days.filter((d) => d._count.attendances > 0 || d._count.certificates > 0).map((d) => d.id)}
           initial={{
             name: event.name,
             description: event.description ?? "",
-            date: iso(event.date),
-            startTime: event.startTime ?? "",
-            endTime: event.endTime ?? "",
             location: event.location ?? "",
             certificateCode: event.certificateCode,
+            days: event.days.map((d) => ({
+              id: d.id,
+              date: formatDateOnly(d.date),
+              label: d.label ?? "",
+              startTime: d.startTime ?? "",
+              endTime: d.endTime ?? "",
+            })),
           }}
         />
       </Card>
       <Card className="p-5 text-sm text-muted">
         <h2 className="mb-2 text-base font-semibold text-ink">Attendance and certificates</h2>
         <p>
-          Open and close attendance from the Attendance tab. Choose a template and enable self-service certificates from the
-          Certificate tab. Status changes follow a fixed workflow, so an event cannot skip steps.
+          Open and close attendance from the Attendance tab, one day at a time. Choose templates and decide which certificates
+          participants can get from the Certificate tab. Status changes follow a fixed workflow, so an event cannot skip steps.
         </p>
       </Card>
     </div>

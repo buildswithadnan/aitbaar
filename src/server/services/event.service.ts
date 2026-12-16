@@ -1,12 +1,15 @@
 import { db } from "@/lib/db/client";
 import { AppError } from "@/lib/errors";
 import { generateToken } from "@/lib/security/tokens";
-import { deriveCertificateCode, eventInputSchema, slugify } from "@/lib/validation/event";
+import { deriveCertificateCode, eventInputSchema, slugify, type EventInput } from "@/lib/validation/event";
+import { formatDateOnly, orderDays } from "@/lib/events/schedule";
+import { completionOffered, validateMinDays } from "@/lib/certificates/completion";
 import { assertEventAccess, assertTemplateAccess, type Actor } from "@/lib/auth/access";
 import { assertTransition } from "@/features/events/state";
-import { findEvents, getEventStats } from "@/server/repositories/event.repository";
+import { countPresentPeople, findEvents, getEventStats, withPresentCounts } from "@/server/repositories/event.repository";
 import { writeAudit } from "./audit.service";
 import { ensureOrganizerProfile } from "./organizer-profile.service";
+import { reconcileCompletionSettings, syncAttendanceState } from "./event-days";
 import { Prisma, type EventStatus } from "@/generated/prisma/client";
 
 function parseInput(raw: unknown) {
@@ -17,12 +20,20 @@ function parseInput(raw: unknown) {
   return parsed.data;
 }
 
+/** The event's own date and times mirror its first day, so lists and public pages need no join. */
+function firstDayFields(days: ReturnType<typeof orderDays>) {
+  const first = days[0];
+  return { date: first.date, startTime: first.startTime, endTime: first.endTime };
+}
+
 export async function createEvent(actor: Actor, raw: unknown) {
   const input = parseInput(raw);
   // The event's public URL lives under the organizer's public page, so make sure one exists.
   await ensureOrganizerProfile(actor);
   const certificateCode = input.certificateCode ?? deriveCertificateCode(input.name);
   const base = slugify(input.name);
+  const days = orderDays(input.days);
+  const checkInMode = input.checkInMode ?? "EVENT_LINK";
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const slug = attempt === 0 ? base : `${base}-${generateToken(4).toLowerCase()}`;
@@ -33,23 +44,40 @@ export async function createEvent(actor: Actor, raw: unknown) {
             name: input.name,
             slug,
             description: input.description,
-            date: input.date,
-            startTime: input.startTime,
-            endTime: input.endTime,
+            ...firstDayFields(days),
             location: input.location,
             certificateCode,
+            checkInMode,
             attendanceToken: generateToken(10),
             createdById: actor.id,
+            days: {
+              create: days.map((d) => ({
+                dayNumber: d.dayNumber,
+                date: d.date,
+                label: d.label,
+                startTime: d.startTime,
+                endTime: d.endTime,
+                // Per-day links exist only in that mode, so a leaked event link can never reach them.
+                attendanceToken: checkInMode === "DAY_LINKS" ? generateToken(10) : null,
+              })),
+            },
           },
+          include: { days: { orderBy: { dayNumber: "asc" } } },
         });
         await writeAudit(
-          { userId: actor.id, action: "EVENT_CREATED", entityType: "Event", entityId: event.id, metadata: { name: event.name } },
+          {
+            userId: actor.id,
+            action: "EVENT_CREATED",
+            entityType: "Event",
+            entityId: event.id,
+            metadata: { name: event.name, days: days.length, checkInMode },
+          },
           tx,
         );
         return event;
       });
     } catch (e) {
-      // Slug or attendance token collision: retry with a fresh suffix/token.
+      // Slug or token collision: retry with a fresh suffix and fresh tokens.
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") continue;
       throw e;
     }
@@ -57,35 +85,141 @@ export async function createEvent(actor: Actor, raw: unknown) {
   throw new AppError("CONFLICT", "Could not create the event. Please try again.");
 }
 
+/**
+ * Edit an event's details and schedule. Days are matched by id: an entry with an id updates that day, an
+ * entry without one adds a day, and an existing day that is left out is removed. A day that already has
+ * check-ins or certificates can never be removed.
+ */
 export async function updateEvent(actor: Actor, eventId: string, raw: unknown) {
   await assertEventAccess(actor, eventId);
   const input = parseInput(raw);
-  return db.$transaction(async (tx) => {
-    const event = await tx.event.update({
-      where: { id: eventId },
-      data: {
-        name: input.name,
-        description: input.description,
-        date: input.date,
-        startTime: input.startTime,
-        endTime: input.endTime,
-        location: input.location,
-        ...(input.certificateCode ? { certificateCode: input.certificateCode } : {}),
-      },
-    });
-    await writeAudit(
-      { userId: actor.id, action: "EVENT_UPDATED", entityType: "Event", entityId: eventId, metadata: { fields: "details" } },
-      tx,
-    );
-    return event;
-  });
+
+  return db.$transaction(
+    async (tx) => {
+      const event = await tx.event.findUniqueOrThrow({
+        where: { id: eventId },
+        include: {
+          days: {
+            orderBy: { dayNumber: "asc" },
+            include: { _count: { select: { attendances: true, certificates: true } } },
+          },
+        },
+      });
+      const existing = event.days;
+
+      const desired = resolveDesiredDays(input, existing.map((d) => d.id));
+      const keptIds = new Set(desired.filter((d) => d.id).map((d) => d.id as string));
+      const removed = existing.filter((d) => !keptIds.has(d.id));
+      for (const day of removed) {
+        if (day._count.attendances > 0 || day._count.certificates > 0) {
+          throw new AppError(
+            "CONFLICT",
+            `Day ${day.dayNumber} already has check-ins or certificates, so it cannot be removed.`,
+          );
+        }
+      }
+
+      const ordered = orderDays(desired);
+      const changes = { added: 0, removed: removed.length, changed: 0 };
+
+      if (removed.length) await tx.eventDay.deleteMany({ where: { id: { in: removed.map((d) => d.id) } } });
+
+      // Renumbering can briefly collide with (eventId, dayNumber), so park the kept days on unique negative numbers first.
+      const kept = ordered.filter((d) => d.id);
+      for (const [index, day] of kept.entries()) {
+        await tx.eventDay.update({ where: { id: day.id as string }, data: { dayNumber: -(index + 1) } });
+      }
+      for (const day of kept) {
+        const before = existing.find((d) => d.id === day.id)!;
+        const same =
+          before.dayNumber === day.dayNumber &&
+          formatDateOnly(before.date) === formatDateOnly(day.date) &&
+          before.label === day.label &&
+          before.startTime === day.startTime &&
+          before.endTime === day.endTime;
+        if (!same) changes.changed++;
+        await tx.eventDay.update({
+          where: { id: day.id as string },
+          data: { dayNumber: day.dayNumber, date: day.date, label: day.label, startTime: day.startTime, endTime: day.endTime },
+        });
+      }
+      for (const day of ordered.filter((d) => !d.id)) {
+        changes.added++;
+        await tx.eventDay.create({
+          data: {
+            eventId,
+            dayNumber: day.dayNumber,
+            date: day.date,
+            label: day.label,
+            startTime: day.startTime,
+            endTime: day.endTime,
+            attendanceToken: event.checkInMode === "DAY_LINKS" ? generateToken(10) : null,
+          },
+        });
+      }
+
+      const updated = await tx.event.update({
+        where: { id: eventId },
+        data: {
+          name: input.name,
+          description: input.description,
+          location: input.location,
+          ...firstDayFields(ordered),
+          ...(input.certificateCode ? { certificateCode: input.certificateCode } : {}),
+          ...reconcileCompletionSettings(event, ordered.length),
+        },
+      });
+      await syncAttendanceState(tx, eventId); // a removed day may have been the one that was open
+
+      await writeAudit(
+        {
+          userId: actor.id,
+          action: "EVENT_UPDATED",
+          entityType: "Event",
+          entityId: eventId,
+          metadata: { fields: "details", days: ordered.length, ...changes },
+        },
+        tx,
+      );
+      return tx.event.findUniqueOrThrow({ where: { id: updated.id }, include: { days: { orderBy: { dayNumber: "asc" } } } });
+    },
+    { timeout: 30_000, maxWait: 10_000 },
+  );
+}
+
+/**
+ * The days an edit asks for. The one-date shorthand edits the event's only day in place; for an event
+ * with several days an explicit schedule is required, so a stray shorthand cannot collapse it.
+ */
+function resolveDesiredDays(input: EventInput, existingIds: string[]) {
+  if (input.legacySingleDay) {
+    if (existingIds.length !== 1) {
+      throw new AppError("INVALID_INPUT", "This event has several days. Edit its schedule instead of a single date.");
+    }
+    return input.days.map((d) => ({ ...d, id: existingIds[0] }));
+  }
+  const known = new Set(existingIds);
+  for (const day of input.days) {
+    if (day.id && !known.has(day.id)) throw new AppError("INVALID_INPUT", "One of the days does not belong to this event.");
+  }
+  const ids = input.days.map((d) => d.id).filter(Boolean);
+  if (new Set(ids).size !== ids.length) throw new AppError("INVALID_INPUT", "A day was listed twice.");
+  return input.days;
 }
 
 export async function getEvent(actor: Actor, eventId: string) {
   await assertEventAccess(actor, eventId);
   const event = await db.event.findUnique({
     where: { id: eventId },
-    include: { certificateTemplate: { select: { id: true, name: true } } },
+    include: {
+      days: {
+        orderBy: { dayNumber: "asc" },
+        // Days with check-ins or certificates are locked: they cannot be removed from the schedule.
+        include: { _count: { select: { attendances: true, certificates: true } } },
+      },
+      certificateTemplate: { select: { id: true, name: true } },
+      completionTemplate: { select: { id: true, name: true } },
+    },
   });
   if (!event) throw new AppError("NOT_FOUND", "Event not found.");
   return event;
@@ -117,13 +251,12 @@ export async function transitionEvent(actor: Actor, eventId: string, to: EventSt
   return db.$transaction(async (tx) => {
     const event = await tx.event.findUniqueOrThrow({ where: { id: eventId } });
     assertTransition(event.status, to);
+    // Completing an event, or sending it back to draft, closes check-in on every day.
+    const closesAttendance = to === "COMPLETED" || to === "DRAFT";
+    if (closesAttendance) await tx.eventDay.updateMany({ where: { eventId }, data: { attendanceStatus: "CLOSED" } });
     const updated = await tx.event.update({
       where: { id: eventId },
-      data: {
-        status: to,
-        // Completing an event always closes attendance.
-        ...(to === "COMPLETED" || to === "DRAFT" ? { attendanceStatus: "CLOSED" } : {}),
-      },
+      data: { status: to, ...(closesAttendance ? { attendanceStatus: "CLOSED" } : {}) },
     });
     await writeAudit(
       {
@@ -139,26 +272,80 @@ export async function transitionEvent(actor: Actor, eventId: string, to: EventSt
   });
 }
 
+export interface DayCertificateSettings {
+  enabled: boolean;
+  templateId: string | null;
+}
+
+export interface CompletionCertificateSettings {
+  enabled: boolean;
+  templateId: string | null;
+  /** Days that must be attended. null means every day. */
+  minDays: number | null;
+}
+
+async function assertUsableTemplate(actor: Actor, templateId: string | null) {
+  if (!templateId) return;
+  const template = await db.certificateTemplate.findUnique({ where: { id: templateId }, select: { createdById: true } });
+  assertTemplateAccess(actor, template);
+}
+
+/**
+ * Decide what participants can earn. The two switches are independent, so an organizer may offer day
+ * certificates, a completion certificate, both, or neither. Pass only the part you want to change.
+ * `{ enabled, templateId }` on its own is the original one-certificate shape and means the day certificate.
+ */
 export async function updateCertificateSettings(
   actor: Actor,
   eventId: string,
-  settings: { enabled: boolean; templateId: string | null },
+  settings: {
+    day?: DayCertificateSettings;
+    completion?: CompletionCertificateSettings;
+    /** @deprecated original shape, same as `day`. */
+    enabled?: boolean;
+    templateId?: string | null;
+  },
 ) {
   await assertEventAccess(actor, eventId);
-  if (settings.templateId) {
-    const template = await db.certificateTemplate.findUnique({
-      where: { id: settings.templateId },
-      select: { createdById: true },
-    });
-    assertTemplateAccess(actor, template);
+  const day: DayCertificateSettings | undefined =
+    settings.day ?? (settings.enabled !== undefined ? { enabled: settings.enabled, templateId: settings.templateId ?? null } : undefined);
+  const completion = settings.completion;
+  if (!day && !completion) throw new AppError("INVALID_INPUT", "Nothing to change.");
+
+  const totalDays = await db.eventDay.count({ where: { eventId } });
+
+  if (day) {
+    await assertUsableTemplate(actor, day.templateId);
+    if (day.enabled && !day.templateId) {
+      throw new AppError("INVALID_INPUT", "Select a certificate template before turning on day certificates.");
+    }
   }
-  if (settings.enabled && !settings.templateId) {
-    throw new AppError("INVALID_INPUT", "Select a certificate template before enabling certificates.");
+  if (completion) {
+    await assertUsableTemplate(actor, completion.templateId);
+    const wantsCompletion = completion.enabled || completion.templateId || completion.minDays != null;
+    if (wantsCompletion && !completionOffered(totalDays)) {
+      throw new AppError("INVALID_INPUT", "A completion certificate needs an event with at least two days.");
+    }
+    const minDaysError = validateMinDays(completion.minDays, totalDays);
+    if (minDaysError) throw new AppError("INVALID_INPUT", minDaysError);
+    if (completion.enabled && !completion.templateId) {
+      throw new AppError("INVALID_INPUT", "Select a certificate template before turning on the completion certificate.");
+    }
   }
+
   return db.$transaction(async (tx) => {
     const event = await tx.event.update({
       where: { id: eventId },
-      data: { certificateEnabled: settings.enabled, certificateTemplateId: settings.templateId },
+      data: {
+        ...(day ? { certificateEnabled: day.enabled, certificateTemplateId: day.templateId } : {}),
+        ...(completion
+          ? {
+              completionEnabled: completion.enabled,
+              completionTemplateId: completion.templateId,
+              completionMinDays: completion.minDays,
+            }
+          : {}),
+      },
     });
     await writeAudit(
       {
@@ -166,7 +353,12 @@ export async function updateCertificateSettings(
         action: "EVENT_UPDATED",
         entityType: "Event",
         entityId: eventId,
-        metadata: { certificateEnabled: settings.enabled, templateId: settings.templateId },
+        metadata: {
+          ...(day ? { certificateEnabled: day.enabled, templateId: day.templateId } : {}),
+          ...(completion
+            ? { completionEnabled: completion.enabled, completionTemplateId: completion.templateId, completionMinDays: completion.minDays }
+            : {}),
+        },
       },
       tx,
     );
@@ -178,24 +370,29 @@ export async function updateCertificateSettings(
 export async function getDashboardSummary(actor: Actor) {
   const scope: Prisma.EventWhereInput = actor.role === "ADMIN" ? {} : { createdById: actor.id };
   const templateScope = actor.role === "ADMIN" ? {} : { createdById: actor.id };
-  const [events, participants, attendance, certificates, templates, recent, live] = await Promise.all([
+  const [events, participants, attendance, certificates, templates, recentRaw, liveRaw] = await Promise.all([
     db.event.count({ where: scope }),
     db.registration.count({ where: { event: scope } }),
-    db.attendance.count({ where: { event: scope } }),
+    // People who attended, counted once per event (not once per day).
+    countPresentPeople(actor.role === "ADMIN" ? undefined : actor.id),
     db.certificate.count({ where: { event: scope } }),
     db.certificateTemplate.count({ where: templateScope }),
     db.event.findMany({
       where: scope,
       orderBy: { createdAt: "desc" },
       take: 6,
-      include: { _count: { select: { registrations: true, attendances: true, certificates: true } } },
+      include: { _count: { select: { registrations: true, certificates: true, days: true } } },
     }),
     db.event.findMany({
       where: { ...scope, attendanceStatus: "OPEN" },
       orderBy: { date: "desc" },
       take: 5,
-      include: { _count: { select: { registrations: true, attendances: true } } },
+      include: {
+        _count: { select: { registrations: true, days: true } },
+        days: { where: { attendanceStatus: "OPEN" }, orderBy: { dayNumber: "asc" }, select: { id: true, dayNumber: true, label: true } },
+      },
     }),
   ]);
+  const [recent, live] = await Promise.all([withPresentCounts(recentRaw), withPresentCounts(liveRaw)]);
   return { events, participants, attendance, certificates, templates, recent, live };
 }

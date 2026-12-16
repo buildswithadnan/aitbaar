@@ -1,35 +1,134 @@
 "use client";
 
+import { Check, Minus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { ActionButton } from "@/components/client";
-import { closeAttendanceAction, manualAttendanceAction, openAttendanceAction } from "@/features/events/actions";
+import {
+  closeAttendanceAction,
+  manualAttendanceAction,
+  openAttendanceAction,
+  setCheckInModeAction,
+} from "@/features/events/actions";
 
-export function AttendanceToggle({ eventId, open, canOpen }: { eventId: string; open: boolean; canOpen: boolean }) {
+/**
+ * Open or close check-in. For a multi-day event pass the day; a one-day event needs none.
+ * `blockedReason` explains a disabled Open button (for example another day is still open).
+ */
+export function AttendanceToggle({
+  eventId,
+  dayId,
+  dayName,
+  open,
+  canOpen,
+  blockedReason,
+}: {
+  eventId: string;
+  dayId?: string;
+  dayName?: string;
+  open: boolean;
+  canOpen: boolean;
+  blockedReason?: string;
+}) {
   if (open) {
     return (
-      <ActionButton variant="danger" action={() => closeAttendanceAction(eventId)} confirm="Close attendance? Participants will no longer be able to check in.">
-        Close attendance
+      <ActionButton
+        variant="danger"
+        action={() => closeAttendanceAction(eventId, dayId)}
+        confirm={`Close check-in${dayName ? ` for ${dayName}` : ""}? People will no longer be able to check in${dayName ? " on this day" : ""}.`}
+      >
+        {dayName ? `Close ${dayName}` : "Close attendance"}
       </ActionButton>
     );
   }
   return (
-    <ActionButton action={() => openAttendanceAction(eventId)} disabled={!canOpen}>
-      Open attendance
-    </ActionButton>
+    <span title={!canOpen ? blockedReason : undefined} className="inline-flex">
+      <ActionButton action={() => openAttendanceAction(eventId, dayId)} disabled={!canOpen}>
+        {dayName ? `Open ${dayName}` : "Open attendance"}
+      </ActionButton>
+    </span>
   );
 }
 
-export function ManualToggle({ eventId, participantId, present }: { eventId: string; participantId: string; present: boolean }) {
+/** Mark one person present or absent on one day (table view, or the single day of a one-day event). */
+export function ManualToggle({
+  eventId,
+  participantId,
+  present,
+  dayId,
+}: {
+  eventId: string;
+  participantId: string;
+  present: boolean;
+  dayId?: string;
+}) {
   return (
     <ActionButton
       variant="secondary"
       className="min-h-8 px-3 text-xs"
-      action={() => manualAttendanceAction(eventId, participantId, !present)}
+      action={() => manualAttendanceAction(eventId, participantId, !present, dayId)}
       confirm={present ? "Remove this participant's attendance record?" : "Mark this participant as present?"}
     >
       {present ? "Mark absent" : "Mark present"}
     </ActionButton>
+  );
+}
+
+/** One cell of the all-days matrix. Clicking corrects that person's attendance on that day. */
+export function DayCellToggle({
+  eventId,
+  participantId,
+  dayId,
+  dayNumber,
+  present,
+  name,
+}: {
+  eventId: string;
+  participantId: string;
+  dayId: string;
+  dayNumber: number;
+  present: boolean;
+  name: string;
+}) {
+  return (
+    <ActionButton
+      variant={present ? "primary" : "secondary"}
+      className="size-9 min-h-9 px-0"
+      action={() => manualAttendanceAction(eventId, participantId, !present, dayId)}
+      confirm={present ? `Remove ${name}'s attendance on day ${dayNumber}?` : `Mark ${name} present on day ${dayNumber}?`}
+      aria-label={`${name}, day ${dayNumber}: ${present ? "present, click to mark absent" : "absent, click to mark present"}`}
+    >
+      {present ? <Check className="size-4" aria-hidden /> : <Minus className="size-4" aria-hidden />}
+    </ActionButton>
+  );
+}
+
+/** Switch how people check in. Only possible while no day is open (the server enforces it too). */
+export function CheckInModeSwitch({
+  eventId,
+  mode,
+  anyOpen,
+}: {
+  eventId: string;
+  mode: "EVENT_LINK" | "DAY_LINKS";
+  anyOpen: boolean;
+}) {
+  const next = mode === "EVENT_LINK" ? "DAY_LINKS" : "EVENT_LINK";
+  return (
+    <span title={anyOpen ? "Close check-in on every day first" : undefined} className="inline-flex">
+      <ActionButton
+        variant="secondary"
+        disabled={anyOpen}
+        action={() => setCheckInModeAction(eventId, next)}
+        confirm={
+          next === "DAY_LINKS"
+            ? "Give each day its own link? The current event link will stop working."
+            : "Use one link for the whole event? The links for each day will stop working."
+        }
+      >
+        {next === "DAY_LINKS" ? "Use a link for each day" : "Use one link for the whole event"}
+      </ActionButton>
+    </span>
   );
 }
 

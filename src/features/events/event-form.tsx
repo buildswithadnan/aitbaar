@@ -4,25 +4,30 @@ import { useActionState } from "react";
 import { Button, Field, Input, Textarea } from "@/components/ui";
 import { FormMessage } from "@/components/client";
 import type { FormState } from "@/features/form-state";
+import { ScheduleEditor, type ScheduleRow } from "./schedule-editor";
 
 export interface EventFormValues {
   name: string;
   description: string;
-  date: string; // yyyy-mm-dd
-  startTime: string;
-  endTime: string;
   location: string;
   certificateCode: string;
+  days: ScheduleRow[];
 }
 
 export function EventForm({
   action,
   initial,
   submitLabel,
+  lockedDayIds,
+  showCheckInMode = false,
 }: {
   action: (prev: FormState | null, fd: FormData) => Promise<FormState>;
   initial?: Partial<EventFormValues>;
   submitLabel: string;
+  /** Days that have check-ins or certificates (cannot be removed). */
+  lockedDayIds?: string[];
+  /** Offer the check-in link choice. Only for creating an event. */
+  showCheckInMode?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   return (
@@ -34,17 +39,7 @@ export function EventForm({
       <Field label="Description" htmlFor="description">
         <Textarea id="description" name="description" rows={4} defaultValue={initial?.description} maxLength={2000} />
       </Field>
-      <div className="grid gap-5 sm:grid-cols-3">
-        <Field label="Date" htmlFor="date">
-          <Input id="date" name="date" type="date" defaultValue={initial?.date} required />
-        </Field>
-        <Field label="Start time" htmlFor="startTime">
-          <Input id="startTime" name="startTime" type="time" defaultValue={initial?.startTime} />
-        </Field>
-        <Field label="End time" htmlFor="endTime">
-          <Input id="endTime" name="endTime" type="time" defaultValue={initial?.endTime} />
-        </Field>
-      </div>
+      <ScheduleEditor initial={initial?.days} lockedIds={lockedDayIds} showCheckInMode={showCheckInMode} />
       <Field label="Location" htmlFor="location">
         <Input id="location" name="location" defaultValue={initial?.location} maxLength={200} />
       </Field>

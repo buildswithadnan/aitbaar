@@ -142,16 +142,37 @@ export async function importParticipants(actor: Actor, eventId: string, csvText:
 export async function listParticipants(
   actor: Actor,
   eventId: string,
-  opts: { q?: string; filter?: "all" | "present" | "absent"; page?: number; pageSize?: number } = {},
+  opts: { q?: string; filter?: "all" | "present" | "absent" | "complete" | "partial"; page?: number; pageSize?: number } = {},
 ) {
   await assertEventAccess(actor, eventId);
   const pageSize = opts.pageSize ?? 25;
   const page = Math.max(1, opts.page ?? 1);
   const q = opts.q?.trim();
+  const totalDays = await db.eventDay.count({ where: { eventId } });
+
+  // Who attended how many days. "present" means at least one day; "complete" means every day.
+  let participantFilter: Prisma.StringFilter | undefined;
+  if (opts.filter && opts.filter !== "all") {
+    const counts = await db.attendance.groupBy({
+      by: ["participantId"],
+      where: { eventId, status: "PRESENT" },
+      _count: { _all: true },
+    });
+    const attended = counts.map((c) => c.participantId);
+    const complete = counts.filter((c) => c._count._all >= totalDays).map((c) => c.participantId);
+    participantFilter =
+      opts.filter === "present"
+        ? { in: attended }
+        : opts.filter === "absent"
+          ? { notIn: attended }
+          : opts.filter === "complete"
+            ? { in: complete }
+            : { in: attended.filter((id) => !complete.includes(id)) };
+  }
+
   const where: Prisma.RegistrationWhereInput = {
     eventId,
-    ...(opts.filter === "present" ? { participant: { attendances: { some: { eventId } } } } : {}),
-    ...(opts.filter === "absent" ? { participant: { attendances: { none: { eventId } } } } : {}),
+    ...(participantFilter ? { participantId: participantFilter } : {}),
     ...(q
       ? {
           AND: [
@@ -177,13 +198,17 @@ export async function listParticipants(
       include: { participant: true },
     }),
   ]);
-  const present = await db.attendance.findMany({
-    where: { eventId, participantId: { in: regs.map((r) => r.participantId) } },
-    select: { participantId: true },
+  const attended = await db.attendance.groupBy({
+    by: ["participantId"],
+    where: { eventId, status: "PRESENT", participantId: { in: regs.map((r) => r.participantId) } },
+    _count: { _all: true },
   });
-  const presentIds = new Set(present.map((a) => a.participantId));
-  const items = regs.map((r) => ({ ...r, present: presentIds.has(r.participantId) }));
-  return { total, page, pageSize, items };
+  const daysByParticipant = new Map(attended.map((a) => [a.participantId, a._count._all]));
+  const items = regs.map((r) => {
+    const daysAttended = daysByParticipant.get(r.participantId) ?? 0;
+    return { ...r, present: daysAttended > 0, daysAttended, totalDays };
+  });
+  return { total, page, pageSize, items, totalDays };
 }
 
 /** Neutralise spreadsheet formula injection in exported cells. */
@@ -192,26 +217,42 @@ function safeCell(value: string | null | undefined): string {
   return /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
 }
 
+/**
+ * One row per registered participant. A one-day event keeps the original columns (`attendance`,
+ * `checked_in_at`) so existing spreadsheets still work. A multi-day event gets a pair of columns per day
+ * (`day_1`, `day_1_checked_in_at`, ...) and a `days_attended` total.
+ */
 export async function exportParticipantsCsv(actor: Actor, eventId: string): Promise<string> {
   await assertEventAccess(actor, eventId);
-  const [regs, attendances] = await Promise.all([
+  const [regs, days, attendances] = await Promise.all([
     db.registration.findMany({ where: { eventId }, include: { participant: true }, orderBy: { participant: { name: "asc" } } }),
-    db.attendance.findMany({ where: { eventId } }),
+    db.eventDay.findMany({ where: { eventId }, orderBy: { dayNumber: "asc" }, select: { id: true, dayNumber: true } }),
+    db.attendance.findMany({ where: { eventId, status: "PRESENT" } }),
   ]);
-  const byParticipant = new Map(attendances.map((a) => [a.participantId, a]));
+  const byKey = new Map(attendances.map((a) => [`${a.participantId}:${a.dayId}`, a]));
+
   return Papa.unparse(
     regs.map((r) => {
-      const a = byParticipant.get(r.participantId);
-      return {
+      const base = {
         registration_id: safeCell(r.registrationId),
         name: safeCell(r.participant.name),
         email: r.participant.email,
         phone: safeCell(r.participant.phone),
         organization: safeCell(r.participant.organization),
         role: safeCell(r.participant.role),
-        attendance: a ? a.status : "ABSENT",
-        checked_in_at: a ? a.checkedInAt.toISOString() : "",
       };
+      const records = days.map((d) => byKey.get(`${r.participantId}:${d.id}`));
+      if (days.length === 1) {
+        const a = records[0];
+        return { ...base, attendance: a ? a.status : "ABSENT", checked_in_at: a ? a.checkedInAt.toISOString() : "" };
+      }
+      const perDay: Record<string, string> = {};
+      days.forEach((d, i) => {
+        const a = records[i];
+        perDay[`day_${d.dayNumber}`] = a ? a.status : "ABSENT";
+        perDay[`day_${d.dayNumber}_checked_in_at`] = a ? a.checkedInAt.toISOString() : "";
+      });
+      return { ...base, ...perDay, days_attended: String(records.filter(Boolean).length), total_days: String(days.length) };
     }),
   );
 }

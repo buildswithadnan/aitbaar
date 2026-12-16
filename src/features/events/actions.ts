@@ -11,20 +11,36 @@ import {
   updateCertificateSettings,
   updateEvent,
 } from "@/server/services/event.service";
-import { closeAttendance, openAttendance, setAttendanceManually } from "@/server/services/attendance.service";
+import { closeAttendance, openAttendance, setAttendanceManually, setCheckInMode } from "@/server/services/attendance.service";
 import { previewParticipantImport, importParticipants } from "@/server/services/participant.service";
 import { revokeCertificate } from "@/server/services/certificate.service";
 import type { EventStatus } from "@/generated/prisma/client";
+
+/** The schedule arrives as JSON from the schedule editor and is validated again by the service. */
+function parseDays(fd: FormData): unknown[] | undefined {
+  const raw = str(fd, "days");
+  if (!raw) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed;
+  } catch {
+    // fall through
+  }
+  throw new AppError("INVALID_INPUT", "The schedule could not be read. Please check the dates and try again.");
+}
 
 function eventFields(fd: FormData) {
   return {
     name: str(fd, "name"),
     description: str(fd, "description"),
-    date: str(fd, "date"),
-    startTime: str(fd, "startTime"),
-    endTime: str(fd, "endTime"),
     location: str(fd, "location"),
     certificateCode: str(fd, "certificateCode") || undefined,
+    checkInMode: str(fd, "checkInMode") || undefined,
+    days: parseDays(fd),
+    // One-date shorthand, used only when no schedule was sent.
+    date: str(fd, "date") || undefined,
+    startTime: str(fd, "startTime") || undefined,
+    endTime: str(fd, "endTime") || undefined,
   };
 }
 
@@ -52,20 +68,42 @@ export async function transitionEventAction(eventId: string, to: EventStatus): P
   });
 }
 
-export async function openAttendanceAction(eventId: string): Promise<FormState> {
+/** Open check-in for one day. A one-day event needs no day. */
+export async function openAttendanceAction(eventId: string, dayId?: string): Promise<FormState> {
   return formAction(async () => {
-    await openAttendance(await requireHost(), eventId);
+    await openAttendance(await requireHost(), eventId, dayId);
     revalidatePath(`/organizer/events/${eventId}`, "layout");
   });
 }
 
-export async function closeAttendanceAction(eventId: string): Promise<FormState> {
+/** Close one day, or every open day when none is given. */
+export async function closeAttendanceAction(eventId: string, dayId?: string): Promise<FormState> {
   return formAction(async () => {
-    await closeAttendance(await requireHost(), eventId);
+    await closeAttendance(await requireHost(), eventId, dayId);
     revalidatePath(`/organizer/events/${eventId}`, "layout");
   });
 }
 
+export async function setCheckInModeAction(eventId: string, mode: "EVENT_LINK" | "DAY_LINKS"): Promise<FormState> {
+  return formAction(async () => {
+    if (mode !== "EVENT_LINK" && mode !== "DAY_LINKS") throw new AppError("INVALID_INPUT", "Choose how people check in.");
+    await setCheckInMode(await requireHost(), eventId, mode);
+    revalidatePath(`/organizer/events/${eventId}`, "layout");
+    return { ok: true, message: mode === "DAY_LINKS" ? "Each day now has its own check-in link." : "One check-in link now covers the whole event." };
+  });
+}
+
+const minDaysOf = (fd: FormData): number | null => {
+  if (str(fd, "completionRule") !== "minimum") return null;
+  const n = Number(str(fd, "completionMinDays"));
+  if (!Number.isInteger(n)) throw new AppError("INVALID_INPUT", "Enter the minimum number of days as a whole number.");
+  return n;
+};
+
+/**
+ * Saves the certificate options. The day and completion parts are independent: the form sends both, and
+ * a part the form did not render (completion on a one-day event) is simply left alone.
+ */
 export async function certificateSettingsAction(
   eventId: string,
   _prev: FormState | null,
@@ -73,12 +111,21 @@ export async function certificateSettingsAction(
 ): Promise<FormState> {
   return formAction(async () => {
     const actor = await requireHost();
+    const hasCompletion = str(fd, "hasCompletion") === "1";
     await updateCertificateSettings(actor, eventId, {
-      enabled: fd.get("enabled") === "on",
-      templateId: str(fd, "templateId") || null,
+      day: { enabled: fd.get("dayEnabled") === "on", templateId: str(fd, "dayTemplateId") || null },
+      ...(hasCompletion
+        ? {
+            completion: {
+              enabled: fd.get("completionEnabled") === "on",
+              templateId: str(fd, "completionTemplateId") || null,
+              minDays: minDaysOf(fd),
+            },
+          }
+        : {}),
     });
     revalidatePath(`/organizer/events/${eventId}`, "layout");
-    return { ok: true, message: "Certificate settings saved." };
+    return { ok: true, message: "Certificate options saved." };
   });
 }
 
@@ -86,9 +133,10 @@ export async function manualAttendanceAction(
   eventId: string,
   participantId: string,
   present: boolean,
+  dayId?: string,
 ): Promise<FormState> {
   return formAction(async () => {
-    await setAttendanceManually(await requireHost(), eventId, participantId, present);
+    await setAttendanceManually(await requireHost(), eventId, participantId, present, dayId);
     revalidatePath(`/organizer/events/${eventId}`, "layout");
   });
 }

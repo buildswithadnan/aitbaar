@@ -73,6 +73,21 @@ export default async function VerifyPage({ params }: { params: Promise<{ certifi
           <Row label="Participant" value={result.participantName} />
           <Row label="Event" value={result.eventName} />
           <Row label="Certificate type" value={TYPE_LABEL[result.certificateType] ?? result.certificateType} />
+          {result.kind === "COMPLETION" && result.daysAttended != null && result.totalDays != null && (
+            <Row label="Attended" value={`${result.daysAttended} of ${result.totalDays} days`} />
+          )}
+          {result.kind === "DAY" && result.dayNumber != null && (result.totalDays ?? 1) > 1 && (
+            <Row
+              label="Day"
+              value={[
+                `Day ${result.dayNumber} of ${result.totalDays}`,
+                result.dayLabel,
+                result.dayDate ? formatDate(result.dayDate) : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            />
+          )}
           <Row label="Issued" value={formatDate(result.issuedAt)} />
           <Row label="Certificate ID" value={result.certificateId} />
         </dl>

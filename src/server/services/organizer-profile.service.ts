@@ -83,6 +83,10 @@ export async function updateOwnProfile(actor: Actor, raw: unknown) {
 
 // ───────── Public reads. Explicit field lists: nothing private can leak into public pages. ─────────
 
+/**
+ * Everything a public page may show about an event. An explicit list, so nothing private (the check-in
+ * tokens on the event and on each day, who registered, ...) can leak. Days expose only their schedule.
+ */
 const PUBLIC_EVENT_FIELDS = {
   id: true,
   name: true,
@@ -95,7 +99,19 @@ const PUBLIC_EVENT_FIELDS = {
   status: true,
   attendanceStatus: true,
   certificateEnabled: true,
-} as const;
+  completionEnabled: true,
+  days: {
+    orderBy: { dayNumber: "asc" },
+    select: { dayNumber: true, label: true, date: true, startTime: true, endTime: true, attendanceStatus: true },
+  },
+} as const satisfies Prisma.EventSelect;
+
+/** Adds the schedule's first and last date, which public pages use for ranges and "today" checks. */
+function withSchedule<T extends { date: Date; days: { date: Date }[] }>(event: T) {
+  const first = event.days[0]?.date ?? event.date;
+  const last = event.days[event.days.length - 1]?.date ?? first;
+  return { ...event, startDate: first, endDate: last, totalDays: Math.max(1, event.days.length) };
+}
 
 export async function getPublicOrganizer(slug: string) {
   if (!/^[a-z0-9-]{1,60}$/.test(slug)) return null;
@@ -121,7 +137,7 @@ export async function getPublicOrganizer(slug: string) {
   });
   const { user: _user, ...publicProfile } = profile;
   void _user;
-  return { profile: publicProfile, events };
+  return { profile: publicProfile, events: events.map(withSchedule) };
 }
 
 export async function getPublicEvent(eventSlug: string) {
@@ -131,6 +147,7 @@ export async function getPublicEvent(eventSlug: string) {
     select: {
       ...PUBLIC_EVENT_FIELDS,
       certificateTemplateId: true,
+      completionTemplateId: true,
       createdBy: {
         select: {
           suspendedAt: true,
@@ -144,10 +161,17 @@ export async function getPublicEvent(eventSlug: string) {
   const owner = event.createdBy;
   if (owner.suspendedAt || owner.role !== "HOST" || !owner.organizerProfile) return null;
 
-  const { createdBy: _owner, certificateTemplateId, ...publicEvent } = event;
+  const { createdBy: _owner, certificateTemplateId, completionTemplateId, ...publicEvent } = event;
   void _owner;
+  const dayCertificates = publicEvent.certificateEnabled && Boolean(certificateTemplateId);
+  const completionCertificate = publicEvent.days.length > 1 && publicEvent.completionEnabled && Boolean(completionTemplateId);
   return {
-    event: { ...publicEvent, certificatesAvailable: publicEvent.certificateEnabled && Boolean(certificateTemplateId) },
+    event: {
+      ...withSchedule(publicEvent),
+      certificatesAvailable: dayCertificates || completionCertificate,
+      dayCertificates,
+      completionCertificate,
+    },
     organizer: owner.organizerProfile,
   };
 }

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { CalendarDays, MapPin } from "lucide-react";
-import { Badge, Card, formatDate } from "@/components/ui";
+import { Badge, Card } from "@/components/ui";
 import { eventPublicPath } from "@/lib/qr";
+import { scheduleRangeText } from "@/lib/events/schedule";
 import { PUBLIC_PHASE_LABEL, publicEventPhase, type PublicEventPhase } from "@/lib/public-pages";
 import type { AttendanceState, EventStatus } from "@/generated/prisma/client";
 
@@ -13,7 +14,11 @@ const PHASE_TONE: Record<PublicEventPhase, "ok" | "brand" | "neutral"> = {
   PAST: "neutral",
 };
 
-export function PhaseBadge({ event }: { event: { date: Date; status: EventStatus; attendanceStatus: AttendanceState } }) {
+export function PhaseBadge({
+  event,
+}: {
+  event: { startDate: Date; endDate: Date; status: EventStatus; attendanceStatus: AttendanceState };
+}) {
   const phase = publicEventPhase(event);
   return <Badge tone={PHASE_TONE[phase]}>{PUBLIC_PHASE_LABEL[phase]}</Badge>;
 }
@@ -26,7 +31,9 @@ export function PublicEventCard({
   event: {
     slug: string;
     name: string;
-    date: Date;
+    startDate: Date;
+    endDate: Date;
+    totalDays: number;
     location: string | null;
     status: EventStatus;
     attendanceStatus: AttendanceState;
@@ -44,7 +51,8 @@ export function PublicEventCard({
       </div>
       <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
         <span className="inline-flex items-center gap-1.5">
-          <CalendarDays className="size-4" aria-hidden /> {formatDate(event.date)}
+          <CalendarDays className="size-4" aria-hidden /> {scheduleRangeText(event.startDate, event.endDate)}
+          {event.totalDays > 1 ? ` · ${event.totalDays} days` : ""}
         </span>
         {event.location && (
           <span className="inline-flex items-center gap-1.5">

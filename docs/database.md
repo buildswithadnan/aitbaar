@@ -15,12 +15,13 @@ Prisma CLI uses `DIRECT_DATABASE_URL` (see `prisma.config.ts`); the app uses the
 | --- | --- |
 | `User`, `Session`, `Account`, `Verification`, `rateLimit` | Better Auth tables. `User.role` is `ADMIN` or `HOST`. `User.suspendedAt` is set by the platform admin |
 | `OrganizerProfile` | One per organizer: unique `slug` (the `/o/{slug}` address), display name, bio, website, location. Holds no private data |
-| `Event` | Unique `slug` and `attendanceToken`. `certificateCode` feeds certificate IDs |
+| `Event` | Unique `slug` and `attendanceToken` (used in `EVENT_LINK` mode). `certificateCode` feeds certificate IDs. `checkInMode` is `EVENT_LINK` or `DAY_LINKS`. `date`, `startTime`, `endTime` mirror the first day. `certificateEnabled` and `certificateTemplateId` are the day certificate settings. `completionEnabled`, `completionTemplateId` and `completionMinDays` (null = every day) are the completion certificate settings |
+| `EventDay` | One row per day: `dayNumber` (unique per event), `date`, optional `label`, `startTime`, `endTime`, `attendanceStatus`, nullable unique `attendanceToken` (used in `DAY_LINKS` mode). A single-day event has one row |
 | `Participant` | Unique normalised `email`. Participants have no platform accounts |
 | `Registration` | `UNIQUE(eventId, participantId)` and `UNIQUE(eventId, registrationId)` |
-| `Attendance` | `UNIQUE(eventId, participantId)`, status `PRESENT` (enum is extendable) |
-| `CertificateTemplate` | `configuration` JSONB, coordinates relative to the original image size |
-| `Certificate` | `UNIQUE(certificateId)`, `UNIQUE(eventId, participantId, certificateType)` |
+| `Attendance` | Has `dayId`. `UNIQUE(dayId, participantId)`, status `PRESENT` (enum is extendable) |
+| `CertificateTemplate` | `configuration` JSONB, coordinates relative to the original image size. Referenced by events as the day template and as the completion template |
+| `Certificate` | `UNIQUE(certificateId)`, `UNIQUE(eventId, participantId, certificateType, scope)`. `scope` is the day id or `"EVENT"`. `dayId` is set for day certificates. Completion certificates store `daysAttended` and `totalDays` |
 | `AuditLog` | Append-only. No update or delete code path exists |
 | `ParticipantAccess` | Hashed OTP codes and hashed participant session tokens |
 | `Throttle` | Fixed-window rate limit counters |
@@ -31,6 +32,11 @@ Prisma CLI uses `DIRECT_DATABASE_URL` (see `prisma.config.ts`); the app uses the
 - Foreign keys everywhere. Registration and attendance cascade with the event. Certificates are `Restrict`, so
   issued certificates cannot be deleted by deleting an event, participant or template.
 - Indexes: `Event.slug`, `Event.attendanceToken` (unique), `Participant.email` (unique),
+  `EventDay.attendanceToken` (unique), `EventDay(eventId, dayNumber)` (unique),
   `Registration(eventId)`, `Registration(participantId)`, `Attendance(eventId)`, `Attendance(participantId)`,
   `Certificate.certificateId` (unique), `Certificate(eventId)`, `Certificate(participantId)`.
+- The Prisma client sets `transactionOptions` to `maxWait: 10000` and `timeout: 30000` (`src/lib/db/client.ts`).
+  The 5 second default expired against remote Neon.
+- The multi-day migration (`20261217000000_multi_day_events`) is hand-written. It creates one `EventDay` per
+  existing event and links existing attendance and certificates to it.
 - Imports run in one transaction. Certificate generation relies on the unique constraint to resolve races.

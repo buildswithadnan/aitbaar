@@ -5,7 +5,7 @@
 | Eligibility | Decided only by `checkCertificateEligibility` on the server |
 | Authorization | Checked in every service, action and route handler; hidden UI is never relied on. Organizers only reach their own events (others get 404). Platform-admin services re-check the role on every call |
 | Public pages | `/o/{slug}` and `/o/{slug}/{event}` read through explicit field lists, so the check-in token, emails, phone numbers and internal IDs cannot appear. Drafts and suspended organizers return 404. Website links accept only `http(s)` |
-| Tokens | Attendance tokens use `crypto.randomBytes` with unbiased base62. OTP codes use `crypto.randomInt` |
+| Tokens | Attendance tokens (event-level and per-day) use `crypto.randomBytes` with unbiased base62. A token resolves only under the event's current check-in mode, so old links stop working after a mode switch. OTP codes use `crypto.randomInt` |
 | OTP and sessions | Codes and session tokens are stored hashed. Single use, expiry, attempt cap, timing-safe compare |
 | Enumeration | OTP request, password reset and certificate download give the same answer for unknown and known inputs |
 | Rate limiting | PostgreSQL fixed windows (`Throttle`): attendance, OTP request and verify, certificate generation, public verification. Better Auth limits its own endpoints (database storage) |

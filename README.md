@@ -12,6 +12,10 @@ Registration is not attendance. A participant is eligible for a certificate only
 event **and** have a `PRESENT` attendance record. Participants generate their own certificates; there is no admin
 bulk generation. Every certificate has a public verification page.
 
+Events can run over several days. Attendance is recorded per day, and the organizer chooses whether to issue a
+certificate for each day, a completion certificate for people who attended every day (or a minimum number of days),
+or both. Check-in uses one link for the whole event or one link per day, as the organizer chooses.
+
 Stack: Next.js (App Router), TypeScript, Tailwind CSS, Prisma 7 + Neon PostgreSQL, Better Auth, Zod,
 S3-compatible storage (Cloudflare R2), pdf-lib.
 

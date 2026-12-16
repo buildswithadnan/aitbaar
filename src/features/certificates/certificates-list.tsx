@@ -45,6 +45,7 @@ export async function CertificatesList({
               <th className={th}>Certificate ID</th>
               <th className={th}>Participant</th>
               <th className={th}>Event</th>
+              <th className={th}>For</th>
               {showOrganizer && <th className={th}>Organizer</th>}
               <th className={th}>Issued</th>
               <th className={th}>Status</th>
@@ -64,6 +65,15 @@ export async function CertificatesList({
                   <div className="text-xs text-muted">{c.participant.email}</div>
                 </td>
                 <td className={td}>{c.event.name}</td>
+                <td className={td}>
+                  {c.certificateType === "COMPLETION" ? (
+                    <Badge tone="brand">Completion{c.daysAttended != null && c.totalDays ? ` (${c.daysAttended}/${c.totalDays} days)` : ""}</Badge>
+                  ) : c.event._count.days > 1 && c.day ? (
+                    <Badge>Day {c.day.dayNumber}{c.day.label ? ` · ${c.day.label}` : ""}</Badge>
+                  ) : (
+                    <span className="text-muted">Participation</span>
+                  )}
+                </td>
                 {showOrganizer && <td className={td}>{c.event.createdBy.name}</td>}
                 <td className={td}>{formatDateTime(c.issuedAt)}</td>
                 <td className={td}>

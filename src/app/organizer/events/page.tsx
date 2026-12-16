@@ -55,9 +55,12 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                     {e.name}
                   </Link>
                 </td>
-                <td className={td}>{formatDate(e.date)}</td>
+                <td className={td}>
+                  {formatDate(e.date)}
+                  {e._count.days > 1 && <span className="ml-2 text-xs text-muted">{e._count.days} days</span>}
+                </td>
                 <td className={`${td} tabular-nums`}>{e._count.registrations}</td>
-                <td className={`${td} tabular-nums`}>{e._count.attendances}</td>
+                <td className={`${td} tabular-nums`}>{e.present}</td>
                 <td className={`${td} tabular-nums`}>{e._count.certificates}</td>
                 <td className={td}>
                   <EventStatusBadge status={e.status} />

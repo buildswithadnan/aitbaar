@@ -9,7 +9,12 @@ function createClient() {
       ? "postgresql://build:build@localhost:5432/build"
       : undefined);
   if (!connectionString) throw new Error("DATABASE_URL is not set");
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  return new PrismaClient({
+    adapter: new PrismaPg({ connectionString }),
+    // Prisma defaults to a 2s wait and a 5s limit. Several of our transactions make a handful of round
+    // trips to a remote database, so a slow moment must not turn into an "expired transaction" error.
+    transactionOptions: { maxWait: 10_000, timeout: 30_000 },
+  });
 }
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };

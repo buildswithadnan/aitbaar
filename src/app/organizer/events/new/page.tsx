@@ -10,8 +10,11 @@ export default async function NewEventPage() {
   return (
     <>
       <BackLink href="/organizer/events">All events</BackLink>
-      <PageHeader title="New event" description="Details can be edited later in Settings." />
-      <EventForm action={createEventAction} submitLabel="Create event" />
+      <PageHeader
+        title="New event"
+        description="Choose a single day or several. Attendance is recorded for each day, and details can be edited later in Settings."
+      />
+      <EventForm action={createEventAction} submitLabel="Create event" showCheckInMode />
     </>
   );
 }

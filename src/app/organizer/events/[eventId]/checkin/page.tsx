@@ -3,49 +3,117 @@ import { ArrowLeft } from "lucide-react";
 import { requirePageEventAccess } from "@/lib/auth/authorization";
 import { getEventWithStats } from "@/server/services/event.service";
 import { attendanceUrl } from "@/lib/qr";
-import { Badge, Notice } from "@/components/ui";
+import { formatLongDate } from "@/lib/events/schedule";
+import { Badge, Card, Notice } from "@/components/ui";
 import { CopyButton } from "@/components/client";
 import { AttendanceToggle, AutoRefresh } from "@/features/attendance/controls";
 
 export const metadata = { title: "Check-in screen" };
 
 /** Large QR code and link for a projector or a printed sign at the venue. */
-export default async function CheckInScreenPage({ params }: { params: Promise<{ eventId: string }> }) {
+export default async function CheckInScreenPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ eventId: string }>;
+  searchParams: Promise<{ day?: string }>;
+}) {
   const { eventId } = await params;
+  const sp = await searchParams;
   const user = await requirePageEventAccess(eventId);
   const { event, stats } = await getEventWithStats(user, eventId);
-  const open = event.attendanceStatus === "OPEN";
-  const canOpen = event.status === "PUBLISHED" || event.status === "ATTENDANCE_CLOSED" || event.status === "ONGOING";
-  const url = attendanceUrl(event.attendanceToken);
+
+  const multi = event.days.length > 1;
+  const perDay = event.checkInMode === "DAY_LINKS" && multi;
+  const canOpen = event.status === "PUBLISHED" || event.status === "ATTENDANCE_CLOSED" || event.status === "ONGOING" || event.status === "ATTENDANCE_OPEN";
+  const back = (
+    <Link href={`/organizer/events/${eventId}/attendance`} className="inline-flex min-h-8 items-center gap-1 text-sm text-muted hover:text-ink">
+      <ArrowLeft className="size-4" aria-hidden /> Attendance
+    </Link>
+  );
+
+  // With a link per day the screen is for one day, so ask which if none was chosen.
+  const day = perDay ? event.days.find((d) => d.id === sp.day) : undefined;
+  if (perDay && !day) {
+    return (
+      <div className="mx-auto max-w-xl">
+        <div className="mb-4">{back}</div>
+        <h2 className="text-2xl font-semibold tracking-tight">Which day?</h2>
+        <p className="mt-1 mb-5 text-sm text-muted">This event has a separate check-in link for each day. Choose the day to show.</p>
+        <ul className="space-y-2">
+          {event.days.map((d) => (
+            <li key={d.id}>
+              <Link
+                href={`?day=${d.id}`}
+                className="flex min-h-12 items-center justify-between gap-3 rounded-lg border border-line bg-white px-4 py-3 hover:border-brand"
+              >
+                <span className="font-medium">
+                  Day {d.dayNumber}
+                  {d.label ? ` · ${d.label}` : ""}
+                  <span className="ml-2 font-normal text-muted">{formatLongDate(d.date)}</span>
+                </span>
+                <Badge tone={d.attendanceStatus === "OPEN" ? "ok" : "neutral"}>{d.attendanceStatus === "OPEN" ? "Open" : "Closed"}</Badge>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
+  // Whole-event link: the screen follows whichever day is open.
+  const openDay = perDay ? undefined : event.days.find((d) => d.attendanceStatus === "OPEN");
+  const shown = day ?? openDay;
+  const open = day ? day.attendanceStatus === "OPEN" : Boolean(openDay);
+  const token = day ? (day.attendanceToken as string) : event.attendanceToken;
+  const url = attendanceUrl(token);
+  const qrSrc = day ? `/api/events/${eventId}/qr?day=${day.id}` : `/api/events/${eventId}/qr`;
+  const checkedIn = shown ? (stats.perDay.find((d) => d.dayId === shown.id)?.present ?? 0) : stats.present;
 
   return (
     <div className="mx-auto max-w-2xl text-center">
-      <AutoRefresh enabled={open} intervalMs={5000} />
+      <AutoRefresh enabled={event.attendanceStatus === "OPEN"} intervalMs={5000} />
       <div className="mb-4 flex items-center justify-between gap-3 text-left">
-        <Link href={`/organizer/events/${eventId}/attendance`} className="inline-flex min-h-8 items-center gap-1 text-sm text-muted hover:text-ink">
-          <ArrowLeft className="size-4" aria-hidden /> Attendance
-        </Link>
+        {back}
         <div className="flex items-center gap-3">
           <Badge tone={open ? "ok" : "neutral"}>{open ? "Check-in open" : "Check-in closed"}</Badge>
-          <AttendanceToggle eventId={eventId} open={open} canOpen={canOpen} />
+          {day ? (
+            <AttendanceToggle
+              eventId={eventId}
+              dayId={day.id}
+              dayName={`day ${day.dayNumber}`}
+              open={open}
+              canOpen={canOpen}
+              blockedReason="Publish the event first"
+            />
+          ) : multi ? null : (
+            <AttendanceToggle eventId={eventId} open={open} canOpen={canOpen} blockedReason="Publish the event first" />
+          )}
         </div>
       </div>
 
       <h2 className="text-3xl font-semibold tracking-tight">Scan to check in</h2>
-      <p className="mt-1 text-lg text-muted">{event.name}</p>
+      <p className="mt-1 text-lg text-muted">
+        {event.name}
+        {multi && shown ? ` · Day ${shown.dayNumber} of ${event.days.length}${shown.label ? ` · ${shown.label}` : ""}` : ""}
+      </p>
 
       {!open && (
         <div className="mx-auto mt-6 max-w-md text-left">
           <Notice tone="warn">
-            {canOpen ? "Check-in is closed. Open it to let attendees mark themselves present." : "Check-in is not available for this event right now."}
+            {multi && !day
+              ? "No day is open. Open a day from the Attendance tab, and this screen will show it."
+              : canOpen
+                ? "Check-in is closed. Open it to let attendees mark themselves present."
+                : "Check-in is not available for this event right now."}
           </Notice>
         </div>
       )}
 
-      <div className={`mx-auto mt-6 w-fit rounded-lg border border-line bg-white p-4 ${open ? "" : "opacity-40"}`}>
+      <Card className={`mx-auto mt-6 w-fit p-4 ${open ? "" : "opacity-40"}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`/api/events/${eventId}/qr`} alt={`QR code to check in to ${event.name}`} width={360} height={360} className="size-[min(78vw,360px)]" />
-      </div>
+        <img src={qrSrc} alt={`QR code to check in to ${event.name}`} width={360} height={360} className="size-[min(78vw,360px)]" />
+      </Card>
 
       <p className="mt-5 text-sm text-muted">Or open this link and enter the email you registered with:</p>
       <p className="mt-1 text-lg font-medium break-all">{url}</p>
@@ -54,9 +122,9 @@ export default async function CheckInScreenPage({ params }: { params: Promise<{ 
       </div>
 
       <p className="mt-8 text-2xl font-semibold tabular-nums">
-        {stats.present} <span className="text-muted">of</span> {stats.registered}
+        {checkedIn} <span className="text-muted">of</span> {stats.registered}
       </p>
-      <p className="text-sm text-muted">checked in</p>
+      <p className="text-sm text-muted">checked in{multi && shown ? ` on day ${shown.dayNumber}` : ""}</p>
     </div>
   );
 }

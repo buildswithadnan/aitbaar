@@ -4,7 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { CalendarDays, Clock, MapPin, ScanSearch } from "lucide-react";
 import { PublicShell } from "@/components/public-shell";
 import { PhaseBadge } from "@/components/public-event-card";
-import { ButtonLink, Card, formatDate, Notice } from "@/components/ui";
+import { Badge, ButtonLink, Card, formatDate, Notice } from "@/components/ui";
+import { scheduleRangeText } from "@/lib/events/schedule";
 import { eventPublicPath, organizerPath } from "@/lib/qr";
 import { publicEventPhase } from "@/lib/public-pages";
 import { getPublicEvent } from "@/server/services/organizer-profile.service";
@@ -30,6 +31,7 @@ export default async function EventPublicPage({ params }: Props) {
   if (organizer.slug !== slug) redirect(eventPublicPath(organizer.slug, event.slug));
 
   const phase = publicEventPhase(event);
+  const multi = event.totalDays > 1;
   const time = event.startTime ? `${event.startTime}${event.endTime ? ` – ${event.endTime}` : ""}` : null;
 
   return (
@@ -53,10 +55,12 @@ export default async function EventPublicPage({ params }: Props) {
             <CalendarDays className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
             <div>
               <dt className="sr-only">Date</dt>
-              <dd className="font-medium">{formatDate(event.date)}</dd>
+              <dd className="font-medium">
+                {multi ? `${scheduleRangeText(event.startDate, event.endDate)} · ${event.totalDays} days` : formatDate(event.date)}
+              </dd>
             </div>
           </div>
-          {time && (
+          {!multi && time && (
             <div className="flex items-start gap-2">
               <Clock className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
               <div>
@@ -79,6 +83,27 @@ export default async function EventPublicPage({ params }: Props) {
         {event.description && <p className="mt-5 text-base whitespace-pre-line">{event.description}</p>}
       </Card>
 
+      {multi && (
+        <section aria-labelledby="schedule-heading" className="mt-8">
+          <h2 id="schedule-heading" className="mb-3 text-lg font-semibold">Schedule</h2>
+          <ol className="divide-y divide-line rounded-lg border border-line bg-white">
+            {event.days.map((d) => (
+              <li key={d.dayNumber} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                <span>
+                  <span className="font-semibold">Day {d.dayNumber}</span>
+                  {d.label && <span> · {d.label}</span>}
+                  <span className="ml-3 text-muted">
+                    {formatDate(d.date)}
+                    {d.startTime ? ` · ${d.startTime}${d.endTime ? ` – ${d.endTime}` : ""}` : ""}
+                  </span>
+                </span>
+                {d.attendanceStatus === "OPEN" && <Badge tone="ok">Check-in open</Badge>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
       <section aria-labelledby="attend-heading" className="mt-8 space-y-3">
         <h2 id="attend-heading" className="text-lg font-semibold">Attending</h2>
         {phase === "CHECKIN_OPEN" ? (
@@ -97,7 +122,15 @@ export default async function EventPublicPage({ params }: Props) {
         <section aria-labelledby="cert-heading" className="mt-8 space-y-3">
           <h2 id="cert-heading" className="text-lg font-semibold">Certificates</h2>
           <p className="text-sm text-muted">
-            People whose attendance was recorded can generate their own certificate after the event. Registration alone is not enough.
+            {multi
+              ? [
+                  event.dayCertificates ? "People whose attendance was recorded on a day can generate a certificate for that day." : "",
+                  event.completionCertificate ? "People who attend enough days can also generate a completion certificate." : "",
+                  "Registration alone is not enough.",
+                ]
+                  .filter(Boolean)
+                  .join(" ")
+              : "People whose attendance was recorded can generate their own certificate after the event. Registration alone is not enough."}
           </p>
           <ButtonLink variant="secondary" href="/certificates">Get my certificate</ButtonLink>
         </section>

@@ -4,94 +4,273 @@ import { assertEventAccess, type Actor } from "@/lib/auth/access";
 import { getStorage, StorageKeys } from "@/lib/storage";
 import { verificationUrl } from "@/lib/qr";
 import { formatCertificateId, isCertificateIdFormat } from "@/lib/certificates/id";
-import { formatEventDate, renderCertificatePdf } from "@/lib/certificates/renderer";
+import { renderCertificatePdf } from "@/lib/certificates/renderer";
 import { templateConfigSchema } from "@/lib/certificates/template-config";
+import {
+  attendanceSummaryText,
+  completionOffered,
+  completionProgress,
+  type CompletionProgress,
+} from "@/lib/certificates/completion";
+import { dayLabelText, formatLongDate, scheduleRangeText } from "@/lib/events/schedule";
 import { writeAudit } from "./audit.service";
 import { Prisma, type CertificateType } from "@/generated/prisma/client";
+
+/** A day certificate (one day's attendance) or the completion certificate (attending enough days). */
+export type CertificateKind = "DAY" | "COMPLETION";
 
 export type EligibilityReason =
   | "PARTICIPANT_NOT_FOUND"
   | "NOT_REGISTERED"
+  | "DAY_REQUIRED"
+  | "DAY_NOT_FOUND"
   | "NOT_ATTENDED"
   | "CERTIFICATES_DISABLED"
-  | "NO_TEMPLATE";
+  | "NO_TEMPLATE"
+  | "COMPLETION_NOT_OFFERED"
+  | "NOT_ENOUGH_DAYS"
+  | "COMPLETION_DISABLED"
+  | "NO_COMPLETION_TEMPLATE"
+  | "EVENT_NOT_COMPLETED";
+
+interface DayInfo {
+  id: string;
+  dayNumber: number;
+  label: string | null;
+  date: Date;
+}
 
 export type Eligibility =
-  | { eligible: true; participantId: string; eventId: string; templateId: string }
+  | {
+      eligible: true;
+      participantId: string;
+      eventId: string;
+      kind: CertificateKind;
+      templateId: string;
+      /** The day, for a day certificate. */
+      day: DayInfo | null;
+      /** How many days they attended, for the completion certificate. */
+      progress: CompletionProgress | null;
+    }
   | { eligible: false; reason: EligibilityReason };
 
 /**
- * The single source of truth for certificate eligibility. Always evaluated on the server:
- * participant exists AND registered for the event AND attendance PRESENT
- * AND certificates enabled for the event AND a template is assigned.
+ * The single source of truth for certificate eligibility. Always evaluated on the server.
+ *
+ * DAY: participant exists AND registered AND attended THAT day AND per-day certificates are on AND a template is set.
+ * COMPLETION: participant exists AND registered AND the event has 2+ days AND they attended enough days
+ *   AND the completion certificate is on AND a template is set AND, when the requirement is below "every day",
+ *   the organizer has completed the event.
+ *
+ * For a one-day event the day is implied. For a multi-day event a day certificate must name its day.
  */
 export async function checkCertificateEligibility(input: {
   participantId: string;
   eventId: string;
+  kind?: CertificateKind;
+  dayId?: string;
 }): Promise<Eligibility> {
+  const kind = input.kind ?? "DAY";
   const participant = await db.participant.findUnique({ where: { id: input.participantId }, select: { id: true } });
   if (!participant) return { eligible: false, reason: "PARTICIPANT_NOT_FOUND" };
 
   const registration = await db.registration.findUnique({
     where: { eventId_participantId: { eventId: input.eventId, participantId: input.participantId } },
-    select: { event: { select: { certificateEnabled: true, certificateTemplateId: true } } },
+    select: {
+      event: {
+        select: {
+          status: true,
+          certificateEnabled: true,
+          certificateTemplateId: true,
+          completionEnabled: true,
+          completionTemplateId: true,
+          completionMinDays: true,
+          days: { orderBy: { dayNumber: "asc" }, select: { id: true, dayNumber: true, label: true, date: true } },
+        },
+      },
+    },
   });
   if (!registration) return { eligible: false, reason: "NOT_REGISTERED" };
+  const event = registration.event;
 
-  const attendance = await db.attendance.findUnique({
-    where: { eventId_participantId: { eventId: input.eventId, participantId: input.participantId } },
-    select: { status: true },
+  if (kind === "DAY") {
+    const day = input.dayId ? event.days.find((d) => d.id === input.dayId) : event.days.length === 1 ? event.days[0] : undefined;
+    if (!input.dayId && !day) return { eligible: false, reason: "DAY_REQUIRED" };
+    if (!day) return { eligible: false, reason: "DAY_NOT_FOUND" };
+
+    const attendance = await db.attendance.findUnique({
+      where: { dayId_participantId: { dayId: day.id, participantId: input.participantId } },
+      select: { status: true },
+    });
+    if (!attendance || attendance.status !== "PRESENT") return { eligible: false, reason: "NOT_ATTENDED" };
+    if (!event.certificateEnabled) return { eligible: false, reason: "CERTIFICATES_DISABLED" };
+    if (!event.certificateTemplateId) return { eligible: false, reason: "NO_TEMPLATE" };
+    return {
+      eligible: true,
+      participantId: input.participantId,
+      eventId: input.eventId,
+      kind,
+      templateId: event.certificateTemplateId,
+      day,
+      progress: null,
+    };
+  }
+
+  // Completion certificate.
+  const totalDays = event.days.length;
+  if (!completionOffered(totalDays)) return { eligible: false, reason: "COMPLETION_NOT_OFFERED" };
+  const attended = await db.attendance.count({
+    where: { eventId: input.eventId, participantId: input.participantId, status: "PRESENT" },
   });
-  if (!attendance || attendance.status !== "PRESENT") return { eligible: false, reason: "NOT_ATTENDED" };
-
-  if (!registration.event.certificateEnabled) return { eligible: false, reason: "CERTIFICATES_DISABLED" };
-  if (!registration.event.certificateTemplateId) return { eligible: false, reason: "NO_TEMPLATE" };
-
+  const progress = completionProgress({
+    attended,
+    totalDays,
+    minDays: event.completionMinDays,
+    eventCompleted: event.status === "COMPLETED",
+  });
+  if (!progress.requirementMet) return { eligible: false, reason: "NOT_ENOUGH_DAYS" };
+  if (!event.completionEnabled) return { eligible: false, reason: "COMPLETION_DISABLED" };
+  if (!event.completionTemplateId) return { eligible: false, reason: "NO_COMPLETION_TEMPLATE" };
+  if (!progress.available) return { eligible: false, reason: "EVENT_NOT_COMPLETED" };
   return {
     eligible: true,
     participantId: input.participantId,
     eventId: input.eventId,
-    templateId: registration.event.certificateTemplateId,
+    kind,
+    templateId: event.completionTemplateId,
+    day: null,
+    progress,
   };
 }
 
-export type EventCertificateState = "AVAILABLE" | "GENERATED" | "REVOKED" | "NOT_AVAILABLE" | "ABSENT";
+// ───────── What a participant sees in the portal ─────────
 
-/** Events a participant is registered for, with their certificate state. */
-export async function getEligibleEvents(participantId: string) {
+export type DayCertificateState =
+  | "UPCOMING" // the day has not happened yet
+  | "CHECKIN_OPEN" // check-in is open and they have not checked in
+  | "ABSENT" // attendance was not recorded
+  | "AVAILABLE" // attended, certificate can be generated
+  | "GENERATED"
+  | "REVOKED"
+  | "NOT_AVAILABLE"; // attended, but the organizer has not turned day certificates on
+
+export type CompletionCertificateState =
+  | "IN_PROGRESS" // has not attended enough days yet
+  | "WAITING_FOR_EVENT" // attended enough, waiting for the organizer to complete the event
+  | "AVAILABLE"
+  | "GENERATED"
+  | "REVOKED";
+
+export interface PortalDay {
+  dayId: string;
+  dayNumber: number;
+  label: string | null;
+  date: Date;
+  state: DayCertificateState;
+  certificateId: string | null;
+}
+
+export interface PortalCompletion {
+  state: CompletionCertificateState;
+  attended: number;
+  required: number;
+  total: number;
+  missing: number;
+  certificateId: string | null;
+}
+
+const dayStartUtc = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+
+/** Events a participant is registered for, with the state of each day's certificate and the completion certificate. */
+export async function getEligibleEvents(participantId: string, now: Date = new Date()) {
   const registrations = await db.registration.findMany({
     where: { participantId },
     include: {
-      event: { select: { id: true, name: true, date: true, certificateEnabled: true, certificateTemplateId: true } },
+      event: {
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          certificateEnabled: true,
+          certificateTemplateId: true,
+          completionEnabled: true,
+          completionTemplateId: true,
+          completionMinDays: true,
+          days: { orderBy: { dayNumber: "asc" }, select: { id: true, dayNumber: true, label: true, date: true, attendanceStatus: true } },
+        },
+      },
     },
-    orderBy: { event: { date: "desc" } },
   });
   const eventIds = registrations.map((r) => r.eventId);
   const [attendances, certificates] = await Promise.all([
-    db.attendance.findMany({ where: { participantId, eventId: { in: eventIds }, status: "PRESENT" }, select: { eventId: true } }),
+    db.attendance.findMany({ where: { participantId, eventId: { in: eventIds }, status: "PRESENT" }, select: { dayId: true } }),
     db.certificate.findMany({
-      where: { participantId, eventId: { in: eventIds }, certificateType: "PARTICIPATION" },
-      select: { eventId: true, certificateId: true, status: true },
+      where: { participantId, eventId: { in: eventIds } },
+      select: { eventId: true, dayId: true, certificateId: true, status: true, certificateType: true },
     }),
   ]);
-  const attended = new Set(attendances.map((a) => a.eventId));
-  const certByEvent = new Map(certificates.map((c) => [c.eventId, c]));
+  const attendedDays = new Set(attendances.map((a) => a.dayId));
+  const today = dayStartUtc(now);
 
-  return registrations.map((r) => {
-    const cert = certByEvent.get(r.eventId);
-    let state: EventCertificateState;
-    if (!attended.has(r.eventId)) state = "ABSENT";
-    else if (cert) state = cert.status === "REVOKED" ? "REVOKED" : "GENERATED";
-    else if (r.event.certificateEnabled && r.event.certificateTemplateId) state = "AVAILABLE";
-    else state = "NOT_AVAILABLE";
+  const events = registrations.map((r) => {
+    const e = r.event;
+    const days: PortalDay[] = e.days.map((d) => {
+      const cert = certificates.find((c) => c.certificateType === "PARTICIPATION" && c.dayId === d.id);
+      const attended = attendedDays.has(d.id);
+      let state: DayCertificateState;
+      if (cert) state = cert.status === "REVOKED" ? "REVOKED" : "GENERATED";
+      else if (attended) state = e.certificateEnabled && e.certificateTemplateId ? "AVAILABLE" : "NOT_AVAILABLE";
+      else if (d.attendanceStatus === "OPEN") state = "CHECKIN_OPEN";
+      else if (dayStartUtc(d.date) > today) state = "UPCOMING";
+      else state = "ABSENT";
+      return { dayId: d.id, dayNumber: d.dayNumber, label: d.label, date: d.date, state, certificateId: cert?.certificateId ?? null };
+    });
+
+    const attendedCount = e.days.filter((d) => attendedDays.has(d.id)).length;
+    const completionCert = certificates.find((c) => c.eventId === e.id && c.certificateType === "COMPLETION");
+    const offered = completionOffered(e.days.length) && e.completionEnabled && Boolean(e.completionTemplateId);
+    let completion: PortalCompletion | null = null;
+    if (offered || completionCert) {
+      const progress = completionProgress({
+        attended: attendedCount,
+        totalDays: e.days.length,
+        minDays: e.completionMinDays,
+        eventCompleted: e.status === "COMPLETED",
+      });
+      const state: CompletionCertificateState = completionCert
+        ? completionCert.status === "REVOKED"
+          ? "REVOKED"
+          : "GENERATED"
+        : progress.available
+          ? "AVAILABLE"
+          : progress.waitingForEventCompletion
+            ? "WAITING_FOR_EVENT"
+            : "IN_PROGRESS";
+      completion = {
+        state,
+        attended: progress.attended,
+        required: progress.required,
+        total: progress.total,
+        missing: progress.missing,
+        certificateId: completionCert?.certificateId ?? null,
+      };
+    }
+
+    const first = e.days[0]?.date ?? new Date(0);
+    const last = e.days[e.days.length - 1]?.date ?? first;
     return {
-      eventId: r.event.id,
-      eventName: r.event.name,
-      eventDate: r.event.date,
-      state,
-      certificateId: cert?.certificateId ?? null,
+      eventId: e.id,
+      eventName: e.name,
+      startDate: first,
+      endDate: last,
+      totalDays: e.days.length,
+      multiDay: e.days.length > 1,
+      days,
+      completion,
     };
   });
+
+  return events.sort((a, b) => b.startDate.getTime() - a.startDate.getTime());
 }
 
 async function nextCertificateId(code: string, year: number): Promise<string> {
@@ -105,33 +284,38 @@ async function nextCertificateId(code: string, year: number): Promise<string> {
 
 /**
  * Participant-initiated, idempotent certificate generation.
- * Duplicates are prevented by UNIQUE(eventId, participantId, certificateType); if two requests
- * race, the loser discards its file and returns the winner's certificate.
+ * Duplicates are prevented by UNIQUE(eventId, participantId, certificateType, scope), where the scope is the
+ * day for a day certificate and "EVENT" for the completion certificate. If two requests race, the loser
+ * discards its file and returns the winner's certificate.
  */
 export async function generateCertificate(input: {
   participantId: string;
   eventId: string;
-  certificateType?: CertificateType;
+  kind?: CertificateKind;
+  dayId?: string;
 }) {
-  const certificateType = input.certificateType ?? "PARTICIPATION";
-  const uniqueWhere = {
-    eventId_participantId_certificateType: {
-      eventId: input.eventId,
-      participantId: input.participantId,
-      certificateType,
-    },
-  };
-
-  const eligibility = await checkCertificateEligibility(input);
+  const kind = input.kind ?? "DAY";
+  const eligibility = await checkCertificateEligibility({ ...input, kind });
   if (!eligibility.eligible) {
     throw new AppError("NOT_ELIGIBLE", "You are not eligible for this certificate.");
   }
+
+  const certificateType: CertificateType = kind === "DAY" ? "PARTICIPATION" : "COMPLETION";
+  const scope = eligibility.day?.id ?? "EVENT";
+  const uniqueWhere = {
+    eventId_participantId_certificateType_scope: {
+      eventId: input.eventId,
+      participantId: input.participantId,
+      certificateType,
+      scope,
+    },
+  };
 
   const existing = await db.certificate.findUnique({ where: uniqueWhere });
   if (existing) return { certificate: existing, created: false };
 
   const [event, participant, template] = await Promise.all([
-    db.event.findUniqueOrThrow({ where: { id: input.eventId } }),
+    db.event.findUniqueOrThrow({ where: { id: input.eventId }, include: { days: { orderBy: { dayNumber: "asc" } } } }),
     db.participant.findUniqueOrThrow({ where: { id: input.participantId } }),
     db.certificateTemplate.findUniqueOrThrow({ where: { id: eligibility.templateId } }),
   ]);
@@ -142,6 +326,11 @@ export async function generateCertificate(input: {
   if (!background) throw new Error(`Template image missing from storage: ${template.imageKey}`);
 
   const certificateId = await nextCertificateId(event.certificateCode, new Date().getUTCFullYear());
+  const totalDays = event.days.length;
+  const day = eligibility.day;
+  const first = event.days[0]?.date ?? event.date;
+  const last = event.days[totalDays - 1]?.date ?? event.date;
+
   const pdf = await renderCertificatePdf({
     background: { bytes: background.body, mimeType: background.contentType },
     width: template.width,
@@ -151,9 +340,12 @@ export async function generateCertificate(input: {
     values: {
       participantName: participant.name,
       eventName: event.name,
-      eventDate: formatEventDate(event.date),
+      // A day certificate shows its own date; a completion certificate shows the whole run.
+      eventDate: day ? formatLongDate(day.date) : scheduleRangeText(first, last),
       certificateId,
       organization: participant.organization ?? undefined,
+      dayLabel: day ? dayLabelText(day, totalDays) : undefined,
+      attendanceSummary: eligibility.progress ? attendanceSummaryText(eligibility.progress.attended, totalDays) : undefined,
     },
   });
 
@@ -169,6 +361,11 @@ export async function generateCertificate(input: {
           participantId: participant.id,
           templateId: template.id,
           certificateType,
+          dayId: day?.id ?? null,
+          scope,
+          // What the completion certificate attests to, frozen at issue time.
+          daysAttended: eligibility.progress?.attended ?? null,
+          totalDays: eligibility.progress ? totalDays : null,
           fileKey,
           fileUrl: `/api/certificates/${certificateId}/file`,
         },
@@ -179,7 +376,14 @@ export async function generateCertificate(input: {
           action: "CERTIFICATE_GENERATED",
           entityType: "Certificate",
           entityId: created.id,
-          metadata: { certificateId, eventId: event.id, participantId: participant.id, selfService: true },
+          metadata: {
+            certificateId,
+            eventId: event.id,
+            participantId: participant.id,
+            kind,
+            dayNumber: day?.dayNumber ?? null,
+            selfService: true,
+          },
         },
         tx,
       );
@@ -213,6 +417,7 @@ export async function getCertificateFile(certificateId: string) {
   return { cert, body: file.body };
 }
 
+/** Revokes one certificate. Every other certificate the person holds for the event is unaffected. */
 export async function revokeCertificate(actor: Actor, certificateId: string, reason?: string) {
   const cert = await db.certificate.findUnique({ where: { certificateId } });
   if (!cert) throw new AppError("CERTIFICATE_NOT_FOUND", "Certificate not found.");
@@ -243,6 +448,14 @@ export interface PublicVerification {
   participantName: string;
   eventName: string;
   certificateType: CertificateType;
+  kind: CertificateKind;
+  /** Day certificates: which day, and how many days the event has. Null for completion certificates. */
+  dayNumber: number | null;
+  dayLabel: string | null;
+  dayDate: Date | null;
+  /** Completion certificates: the days attended and the days in the event, as recorded when it was issued. */
+  daysAttended: number | null;
+  totalDays: number | null;
   issuedAt: Date;
 }
 
@@ -257,17 +470,27 @@ export async function verifyCertificate(certificateId: string): Promise<PublicVe
       status: true,
       certificateType: true,
       issuedAt: true,
+      daysAttended: true,
+      totalDays: true,
+      day: { select: { dayNumber: true, label: true, date: true } },
       participant: { select: { name: true } },
-      event: { select: { name: true } },
+      event: { select: { name: true, _count: { select: { days: true } } } },
     },
   });
   if (!cert) return null;
+  const kind: CertificateKind = cert.certificateType === "COMPLETION" ? "COMPLETION" : "DAY";
   return {
     certificateId: cert.certificateId,
     status: cert.status === "REVOKED" ? "REVOKED" : "VALID",
     participantName: cert.participant.name,
     eventName: cert.event.name,
     certificateType: cert.certificateType,
+    kind,
+    dayNumber: cert.day?.dayNumber ?? null,
+    dayLabel: cert.day?.label ?? null,
+    dayDate: cert.day?.date ?? null,
+    daysAttended: cert.daysAttended,
+    totalDays: kind === "COMPLETION" ? cert.totalDays : cert.event._count.days,
     issuedAt: cert.issuedAt,
   };
 }
@@ -300,7 +523,8 @@ export async function listCertificates(
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: {
-        event: { select: { name: true, createdBy: { select: { name: true } } } },
+        event: { select: { name: true, createdBy: { select: { name: true } }, _count: { select: { days: true } } } },
+        day: { select: { dayNumber: true, label: true } },
         participant: { select: { name: true, email: true } },
       },
     }),

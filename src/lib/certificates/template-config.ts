@@ -4,7 +4,17 @@ export const FONT_FAMILIES = ["Montserrat", "Inter", "Poppins", "Roboto"] as con
 export type FontFamily = (typeof FONT_FAMILIES)[number];
 
 /** Dynamic field kinds. New kinds can be appended without changing stored templates. */
-export const FIELD_TYPES = ["participantName", "eventName", "eventDate", "certificateId", "organization"] as const;
+export const FIELD_TYPES = [
+  "participantName",
+  "eventName",
+  "eventDate",
+  "certificateId",
+  "organization",
+  // Multi-day events. dayLabel is filled on day certificates ("Day 2 of 3 · October 25, 2026"),
+  // attendanceSummary on completion certificates ("Attended 3 of 3 days"). Both render nothing otherwise.
+  "dayLabel",
+  "attendanceSummary",
+] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 
 export const FIELD_LABELS: Record<FieldType, string> = {
@@ -13,6 +23,8 @@ export const FIELD_LABELS: Record<FieldType, string> = {
   eventDate: "Event date",
   certificateId: "Certificate ID",
   organization: "Organization",
+  dayLabel: "Day (multi-day events)",
+  attendanceSummary: "Days attended (completion)",
 };
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a 6-digit hex colour");

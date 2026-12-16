@@ -16,18 +16,21 @@ export default async function ParticipantsPage({
   const sp = await searchParams;
   const user = await requirePageEventAccess(eventId);
   const page = Math.max(1, Number(sp.page) || 1);
-  const filter = sp.filter === "present" || sp.filter === "absent" ? sp.filter : "all";
-  const { items, total, pageSize } = await listParticipants(user, eventId, { q: sp.q, filter, page });
+  const filter = (["present", "absent", "complete", "partial"] as const).find((f) => f === sp.filter) ?? "all";
+  const { items, total, pageSize, totalDays } = await listParticipants(user, eventId, { q: sp.q, filter, page });
+  const multi = totalDays > 1;
 
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <form className="flex min-w-64 max-w-md flex-1 gap-2" role="search">
           <Input name="q" defaultValue={sp.q} placeholder="Search name, email, organization" aria-label="Search participants" />
-          <Select name="filter" defaultValue={filter} aria-label="Filter by attendance" className="w-36">
+          <Select name="filter" defaultValue={filter} aria-label="Filter by attendance" className={multi ? "w-56" : "w-36"}>
             <option value="all">All</option>
-            <option value="present">Present</option>
-            <option value="absent">Absent</option>
+            <option value="present">{multi ? "Attended at least one day" : "Present"}</option>
+            <option value="absent">{multi ? "Attended no day" : "Absent"}</option>
+            {multi && <option value="complete">Attended every day</option>}
+            {multi && <option value="partial">Attended some days</option>}
           </Select>
           <Button type="submit" variant="secondary">Apply</Button>
         </form>
@@ -64,7 +67,13 @@ export default async function ParticipantsPage({
                 <td className={td}>{r.participant.organization ?? "—"}</td>
                 <td className={`${td} font-mono text-xs`}>{r.registrationId}</td>
                 <td className={td}>
-                  <Badge tone={r.present ? "ok" : "neutral"}>{r.present ? "Present" : "Absent"}</Badge>
+                  {multi ? (
+                    <Badge tone={r.daysAttended === totalDays ? "ok" : r.daysAttended > 0 ? "brand" : "neutral"}>
+                      {r.daysAttended} of {totalDays} days
+                    </Badge>
+                  ) : (
+                    <Badge tone={r.present ? "ok" : "neutral"}>{r.present ? "Present" : "Absent"}</Badge>
+                  )}
                 </td>
               </tr>
             ))}

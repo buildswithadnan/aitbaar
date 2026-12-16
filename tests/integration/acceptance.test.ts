@@ -287,10 +287,12 @@ describe("Aitbaar acceptance scenario", () => {
   });
 
   it("lists absent events without offering generation", async () => {
-    const events = await getEligibleEvents(participantIds.muhammad);
-    expect(events.find((e) => e.eventId === eventId)?.state).toBe("ABSENT");
-    const ali = await getEligibleEvents(participantIds.ali);
-    expect(ali.find((e) => e.eventId === eventId)?.state).toBe("AVAILABLE");
+    // A one-day event has one day and no completion certificate, so it looks exactly as before.
+    const muhammad = (await getEligibleEvents(participantIds.muhammad, new Date("2027-01-01"))).find((e) => e.eventId === eventId);
+    expect(muhammad).toMatchObject({ multiDay: false, totalDays: 1, completion: null });
+    expect(muhammad?.days.map((d) => d.state)).toEqual(["ABSENT"]);
+    const ali = (await getEligibleEvents(participantIds.ali)).find((e) => e.eventId === eventId);
+    expect(ali?.days.map((d) => d.state)).toEqual(["AVAILABLE"]);
   });
 
   let aliCertificateId: string;
@@ -336,7 +338,11 @@ describe("Aitbaar acceptance scenario", () => {
     const serialized = JSON.stringify(v).toLowerCase();
     expect(serialized).not.toContain("@");
     expect(serialized).not.toContain(participantIds.ali.toLowerCase());
-    expect(Object.keys(v!).sort()).toEqual(["certificateId", "certificateType", "eventName", "issuedAt", "participantName", "status"]);
+    // Public fields only. The day and completion details are about the certificate, never about the person.
+    expect(Object.keys(v!).sort()).toEqual(
+      ["certificateId", "certificateType", "dayDate", "dayLabel", "dayNumber", "daysAttended", "eventName", "issuedAt", "kind", "participantName", "status", "totalDays"].sort(),
+    );
+    expect(v).toMatchObject({ kind: "DAY", dayNumber: 1, totalDays: 1, daysAttended: null });
     expect(await verifyCertificate("CERT-XXX-2026-999999")).toBeNull();
     expect(await verifyCertificate("garbage")).toBeNull();
     expect((await verifyCertificate(aliCertificateId.toLowerCase()))?.status).toBe("VALID");

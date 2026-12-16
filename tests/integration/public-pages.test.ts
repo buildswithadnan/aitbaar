@@ -156,7 +156,11 @@ describe("public event and organizer pages", () => {
     expect(everything).not.toContain(emailOf("pat"));
     expect(everything.toLowerCase()).not.toContain("attendancetoken");
     expect(Object.keys(event!.event).sort()).toEqual(
-      ["attendanceStatus", "certificateEnabled", "certificatesAvailable", "date", "description", "endTime", "id", "location", "name", "slug", "startTime", "status"].sort(),
+      [
+        "attendanceStatus", "certificateEnabled", "certificatesAvailable", "completionCertificate", "completionEnabled",
+        "date", "dayCertificates", "days", "description", "endDate", "endTime", "id", "location", "name", "slug",
+        "startDate", "startTime", "status", "totalDays",
+      ].sort(),
     );
     expect(Object.keys(page!.profile).sort()).toEqual(["bio", "createdAt", "displayName", "location", "slug", "website"]);
   });

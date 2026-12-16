@@ -40,8 +40,39 @@ async function main() {
         attendanceToken: "devSeedToken01",
         certificateCode: "HKD",
         createdById: host.id,
+        days: { create: [{ dayNumber: 1, date: new Date("2026-10-24T00:00:00Z"), startTime: "09:00", endTime: "17:00" }] },
       },
+      include: { days: true },
     });
+    const oneDay = event.days[0] ?? (await prisma.eventDay.findFirstOrThrow({ where: { eventId: event.id }, orderBy: { dayNumber: "asc" } }));
+
+    // A three-day event, to try per-day attendance, day certificates and the completion certificate.
+    const summit = await prisma.event.upsert({
+      where: { slug: "summit-2026" },
+      update: {},
+      create: {
+        name: "Summit 2026",
+        slug: "summit-2026",
+        description: "A three-day sample event created by the development seed.",
+        date: new Date("2026-11-05T00:00:00Z"),
+        location: "Lahore",
+        status: "PUBLISHED",
+        attendanceToken: "devSeedToken02",
+        certificateCode: "SMT",
+        createdById: host.id,
+        days: {
+          create: [
+            { dayNumber: 1, date: new Date("2026-11-05T00:00:00Z"), label: "Workshops", startTime: "09:00", endTime: "17:00" },
+            { dayNumber: 2, date: new Date("2026-11-06T00:00:00Z"), label: "Talks", startTime: "09:00", endTime: "17:00" },
+            { dayNumber: 3, date: new Date("2026-11-07T00:00:00Z"), label: "Demos", startTime: "09:00", endTime: "13:00" },
+          ],
+        },
+      },
+      include: { days: { orderBy: { dayNumber: "asc" } } },
+    });
+    const summitDays = summit.days.length
+      ? summit.days
+      : await prisma.eventDay.findMany({ where: { eventId: summit.id }, orderBy: { dayNumber: "asc" } });
 
     const people = [
       { name: "Ali Khan", email: "ali.khan@example.com", organization: "Zeppelin Labs" },
@@ -55,22 +86,33 @@ async function main() {
         update: {},
         create: { eventId: event.id, participantId: participant.id, registrationId: `REG-${1001 + i}` },
       });
-      if (i < 2) {
-        await prisma.attendance.upsert({
-          where: { eventId_participantId: { eventId: event.id, participantId: participant.id } },
+      const present = async (eventId: string, dayId: string) =>
+        prisma.attendance.upsert({
+          where: { dayId_participantId: { dayId, participantId: participant.id } },
           update: {},
-          create: { eventId: event.id, participantId: participant.id, status: "PRESENT" },
+          create: { eventId, dayId, participantId: participant.id, status: "PRESENT" },
         });
-      }
+      // Hack Day: Ali and Sara attend, Muhammad does not.
+      if (i < 2) await present(event.id, oneDay.id);
+
+      await prisma.registration.upsert({
+        where: { eventId_participantId: { eventId: summit.id, participantId: participant.id } },
+        update: {},
+        create: { eventId: summit.id, participantId: participant.id, registrationId: `SMT-${1001 + i}` },
+      });
+      // Summit: Ali attends all three days, Sara the first two, Muhammad none.
+      const summitDaysAttended = [3, 2, 0][i] ?? 0;
+      for (const day of summitDays.slice(0, summitDaysAttended)) await present(summit.id, day.id);
     }
 
     console.log("Seed complete.");
     console.log(`  Admin: ${admin.email}`);
     console.log(`  Host:  ${host.email}`);
-    console.log(`  Public pages: /o/${profile.slug} and /o/${profile.slug}/${event.slug}`);
+    console.log(`  Public pages: /o/${profile.slug}, /o/${profile.slug}/${event.slug} and /o/${profile.slug}/${summit.slug}`);
+    console.log("  Summit 2026 has three days: Ali attended all three, Sara two, Muhammad none.");
     console.log("  Dashboards: /organizer (host) and /admin (admin)");
     console.log(`  Password (dev only): ${password}`);
-    console.log("  Ali and Sara are marked present; Muhammad is registered but absent.");
+    console.log("  Hack Day 2026: Ali and Sara are marked present; Muhammad is registered but absent.");
     console.log("  Upload a template in the app to enable certificate generation.");
   } finally {
     await prisma.$disconnect();

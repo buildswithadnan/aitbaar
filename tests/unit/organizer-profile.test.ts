@@ -85,7 +85,8 @@ describe("what is public", () => {
   it("describes an event's phase for visitors", () => {
     const now = new Date("2026-10-24T12:00:00Z");
     const ev = (date: string, status: "PUBLISHED" | "COMPLETED", attendanceStatus: "OPEN" | "CLOSED" = "CLOSED") => ({
-      date: new Date(date),
+      startDate: new Date(date),
+      endDate: new Date(date),
       status,
       attendanceStatus,
     });

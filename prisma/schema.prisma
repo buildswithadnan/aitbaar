@@ -28,6 +28,14 @@ enum AttendanceState {
   CLOSED
 }
 
+/// How attendees check in to a multi-day event.
+///  EVENT_LINK: one link/QR for the whole event; scanning checks into the day that is open (one day open at a time).
+///  DAY_LINKS:  a separate private link/QR per day; days may be open in parallel.
+enum CheckInMode {
+  EVENT_LINK
+  DAY_LINKS
+}
+
 // Future: LATE, EXCUSED, ABSENT can be appended without a data migration.
 enum AttendanceRecordStatus {
   PRESENT
@@ -162,10 +170,18 @@ model Event {
   endTime               String? // "HH:mm"
   location              String?
   status                EventStatus     @default(DRAFT)
+  /// Check-in link for the whole event. Used only when checkInMode = EVENT_LINK.
   attendanceToken       String          @unique
+  /// Derived: OPEN when any day is open. Maintained in the same transaction as the day change.
   attendanceStatus      AttendanceState @default(CLOSED)
+  checkInMode           CheckInMode     @default(EVENT_LINK)
+  /// Per-day certificate settings (one certificate for each attended day). The names predate multi-day events.
   certificateEnabled    Boolean         @default(false)
   certificateTemplateId String?
+  /// Completion certificate settings. completionMinDays null means "every day".
+  completionEnabled     Boolean         @default(false)
+  completionTemplateId  String?
+  completionMinDays     Int?
   /// Short code used in public certificate IDs, e.g. "HKD".
   certificateCode       String
   createdById           String
@@ -173,7 +189,9 @@ model Event {
   updatedAt             DateTime        @updatedAt
 
   createdBy           User                 @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  certificateTemplate CertificateTemplate? @relation(fields: [certificateTemplateId], references: [id], onDelete: SetNull)
+  certificateTemplate CertificateTemplate? @relation("DayCertificateTemplate", fields: [certificateTemplateId], references: [id], onDelete: SetNull)
+  completionTemplate  CertificateTemplate? @relation("CompletionCertificateTemplate", fields: [completionTemplateId], references: [id], onDelete: SetNull)
+  days                EventDay[]
   registrations       Registration[]
   attendances         Attendance[]
   certificates        Certificate[]
@@ -181,6 +199,31 @@ model Event {
   @@index([createdById])
   @@index([date])
   @@index([certificateTemplateId])
+  @@index([completionTemplateId])
+}
+
+/// One day of an event. Every event has at least one; a single-day event has exactly one.
+model EventDay {
+  id               String          @id @default(cuid())
+  eventId          String
+  /// 1..N in date order. Unique per event.
+  dayNumber        Int
+  date             DateTime        @db.Date
+  label            String?
+  startTime        String? // "HH:mm"
+  endTime          String? // "HH:mm"
+  attendanceStatus AttendanceState @default(CLOSED)
+  /// Private check-in link for this day. Used only when the event's checkInMode = DAY_LINKS.
+  attendanceToken  String?         @unique
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  event        Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  attendances  Attendance[]
+  certificates Certificate[]
+
+  @@unique([eventId, dayNumber])
+  @@index([eventId])
 }
 
 model Participant {
@@ -217,9 +260,11 @@ model Registration {
   @@index([participantId])
 }
 
+/// One check-in for one participant on one day.
 model Attendance {
   id            String                 @id @default(cuid())
   eventId       String
+  dayId         String
   participantId String
   status        AttendanceRecordStatus @default(PRESENT)
   checkedInAt   DateTime               @default(now())
@@ -227,10 +272,12 @@ model Attendance {
   updatedAt     DateTime               @updatedAt
 
   event       Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  day         EventDay    @relation(fields: [dayId], references: [id], onDelete: Cascade)
   participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
 
-  @@unique([eventId, participantId])
+  @@unique([dayId, participantId])
   @@index([eventId])
+  @@index([dayId])
   @@index([participantId])
 }
 
@@ -250,9 +297,12 @@ model CertificateTemplate {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  createdBy    User          @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  events       Event[]
-  certificates Certificate[]
+  createdBy        User          @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  /// Events using this template for their per-day certificates.
+  events           Event[]       @relation("DayCertificateTemplate")
+  /// Events using this template for their completion certificate.
+  completionEvents Event[]       @relation("CompletionCertificateTemplate")
+  certificates     Certificate[]
 
   @@index([createdById])
 }
@@ -264,7 +314,15 @@ model Certificate {
   eventId         String
   participantId   String
   templateId      String
+  /// PARTICIPATION with a dayId is a day certificate. COMPLETION (no dayId) is the whole-event certificate.
   certificateType CertificateType   @default(PARTICIPATION)
+  dayId           String?
+  /// The day id for a day certificate, the literal "EVENT" for a completion certificate.
+  /// Non-null so the unique key below also holds for completion certificates (Postgres treats NULLs as distinct).
+  scope           String
+  /// Snapshot on completion certificates: how many days the participant attended, out of how many.
+  daysAttended    Int?
+  totalDays       Int?
   /// Object storage key of the generated PDF.
   fileKey         String
   fileUrl         String
@@ -275,11 +333,13 @@ model Certificate {
   updatedAt       DateTime          @updatedAt
 
   event       Event               @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  day         EventDay?           @relation(fields: [dayId], references: [id], onDelete: Restrict)
   participant Participant         @relation(fields: [participantId], references: [id], onDelete: Restrict)
   template    CertificateTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
 
-  @@unique([eventId, participantId, certificateType])
+  @@unique([eventId, participantId, certificateType, scope])
   @@index([eventId])
+  @@index([dayId])
   @@index([participantId])
   @@index([templateId])
 }

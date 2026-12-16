@@ -5,6 +5,7 @@ import { requirePageAdmin } from "@/lib/auth/authorization";
 import { AppError } from "@/lib/errors";
 import { getAdminEventDetail } from "@/server/services/organizer.service";
 import { eventPublicPath } from "@/lib/qr";
+import { scheduleRangeText } from "@/lib/events/schedule";
 import { PUBLIC_EVENT_STATUSES } from "@/lib/public-pages";
 import { Badge, BackLink, ButtonLink, Card, EmptyState, formatDate, formatDateTime, PageHeader, StatCard } from "@/components/ui";
 import { EventStatusBadge } from "@/features/events/status-badge";
@@ -21,6 +22,7 @@ export default async function AdminEventDetailPage({ params }: { params: Promise
   if (!detail) notFound();
   const { event, stats, activity } = detail;
   const owner = event.createdBy;
+  const multi = event.days.length > 1;
   const publicLive =
     PUBLIC_EVENT_STATUSES.includes(event.status) && !owner.suspendedAt && Boolean(owner.organizerProfile);
 
@@ -29,7 +31,7 @@ export default async function AdminEventDetailPage({ params }: { params: Promise
       <BackLink href="/admin/events">All events</BackLink>
       <PageHeader
         title={event.name}
-        description={`${formatDate(event.date)}${event.location ? ` · ${event.location}` : ""}`}
+        description={`${multi ? scheduleRangeText(event.days[0].date, event.days[event.days.length - 1].date) : formatDate(event.date)}${event.location ? ` · ${event.location}` : ""}`}
         actions={
           publicLive && owner.organizerProfile ? (
             <ButtonLink variant="secondary" href={eventPublicPath(owner.organizerProfile.slug, event.slug)} target="_blank" rel="noreferrer">
@@ -45,17 +47,56 @@ export default async function AdminEventDetailPage({ params }: { params: Promise
           {event.attendanceStatus === "OPEN" ? "Check-in open" : "Check-in closed"}
         </Badge>
         <Badge tone={event.certificateEnabled ? "ok" : "neutral"}>
-          {event.certificateEnabled ? "Certificates enabled" : "Certificates off"}
+          {event.certificateEnabled ? "Day certificates on" : "Day certificates off"}
         </Badge>
+        {multi && (
+          <Badge tone={event.completionEnabled ? "ok" : "neutral"}>
+            {event.completionEnabled
+              ? `Completion certificate on (${event.completionMinDays ? `${event.completionMinDays} of ${event.days.length} days` : "every day"})`
+              : "Completion certificate off"}
+          </Badge>
+        )}
+        <Badge>{event.checkInMode === "DAY_LINKS" ? "Link per day" : "One check-in link"}</Badge>
         {owner.suspendedAt && <Badge tone="bad">Organizer suspended</Badge>}
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Registered" value={stats.registered} />
-        <StatCard label="Present" value={stats.present} hint={`${stats.attendanceRate}% attendance`} />
-        <StatCard label="Eligible" value={stats.eligible} />
-        <StatCard label="Certificates" value={stats.certificates} />
+        <StatCard label="Present" value={stats.present} hint={multi ? "At least one day" : `${stats.attendanceRate}% attendance`} />
+        {multi ? (
+          <StatCard label="Attended every day" value={stats.attendedAllDays} hint={`of ${stats.totalDays} days`} />
+        ) : (
+          <StatCard label="Eligible" value={stats.eligible} />
+        )}
+        <StatCard
+          label="Certificates"
+          value={stats.certificates}
+          hint={multi ? `${stats.dayCertificates} day, ${stats.completionCertificates} completion` : undefined}
+        />
       </div>
+
+      {multi && (
+        <Card className="mt-8 p-5">
+          <h2 className="mb-3 text-base font-semibold">Schedule</h2>
+          <ol className="divide-y divide-line">
+            {event.days.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+                <span>
+                  <span className="font-medium">Day {d.dayNumber}</span>
+                  {d.label && <span className="text-muted"> · {d.label}</span>}
+                  <span className="ml-3 text-muted">{formatDate(d.date)}</span>
+                </span>
+                <span className="flex items-center gap-3">
+                  <span className="tabular-nums text-muted">
+                    {stats.perDay.find((x) => x.dayId === d.id)?.present ?? 0} of {stats.registered} present
+                  </span>
+                  <Badge tone={d.attendanceStatus === "OPEN" ? "ok" : "neutral"}>{d.attendanceStatus === "OPEN" ? "Check-in open" : "Closed"}</Badge>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
 
       <Card className="mt-8 p-5">
         <h2 className="mb-3 text-base font-semibold">Details</h2>
@@ -71,10 +112,12 @@ export default async function AdminEventDetailPage({ params }: { params: Promise
             <dt className="text-muted">Certificate template</dt>
             <dd>{event.certificateTemplate?.name ?? "None"}</dd>
           </div>
-          <div>
-            <dt className="text-muted">Time</dt>
-            <dd>{event.startTime ? `${event.startTime}${event.endTime ? ` – ${event.endTime}` : ""}` : "Not set"}</dd>
-          </div>
+          {!multi && (
+            <div>
+              <dt className="text-muted">Time</dt>
+              <dd>{event.startTime ? `${event.startTime}${event.endTime ? ` – ${event.endTime}` : ""}` : "Not set"}</dd>
+            </div>
+          )}
           <div>
             <dt className="text-muted">Created</dt>
             <dd>{formatDateTime(event.createdAt)}</dd>

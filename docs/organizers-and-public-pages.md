@@ -25,7 +25,8 @@ number. Organizers edit it at `/organizer/profile`.
 ## Event public page
 
 `/o/{slug}/{event-slug}` shows the name, organizer, date, time, location and description, whether check-in is open, and
-a link to the certificate portal when certificates are enabled.
+a link to the certificate portal when certificates are enabled. Multi-day events also show the schedule (day number,
+date, label, times) and the date range. Day tokens are never included.
 
 - Draft events are not public (404). Publishing makes the page live.
 - The page deliberately does **not** contain the check-in link. The check-in token is what stops people who are not at
@@ -37,7 +38,8 @@ On the event's Overview tab, a **Share this event** card shows both links side b
 
 - **Public event page**: copy, open, download a QR code. Shows whether it is live.
 - **Check-in link and QR code**: copy, open, download. **Show on screen** opens a large QR page for a projector or a
-  printed sign, with a live count of people checked in and an open/close control.
+  printed sign, with a live count of people checked in and an open/close control. In per-day link mode there is one
+  link and QR per day, and the screen page takes `?day=`.
 
 The same shortcuts appear in the event header, in the events list, and on the dashboard while check-in is open.
 

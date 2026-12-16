@@ -83,18 +83,28 @@ export function VerifyIdentity() {
   );
 }
 
-export function GenerateButton({ eventId }: { eventId: string }) {
+export function GenerateButton({
+  eventId,
+  kind = "DAY",
+  dayId,
+  label = "Generate certificate",
+}: {
+  eventId: string;
+  kind?: "DAY" | "COMPLETION";
+  dayId?: string;
+  label?: string;
+}) {
   const router = useRouter();
   return (
     <ActionButton
       className="min-h-11"
-      action={() => generateCertificateAction(eventId)}
+      action={() => generateCertificateAction(eventId, kind, dayId)}
       onDone={(r) => {
         const id = (r.data as { certificateId?: string } | undefined)?.certificateId;
         if (id) router.refresh();
       }}
     >
-      Generate certificate
+      {label}
     </ActionButton>
   );
 }

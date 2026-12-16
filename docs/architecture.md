@@ -29,7 +29,7 @@ Rules:
 ## Request flow for the defining path
 
 1. Admin imports participants → `importParticipants` (re-validates CSV, one transaction).
-2. Participant checks in → `markAttendance` (token → open → email → registered for this event → unique insert).
+2. Participant checks in → `markAttendance` (token → day → open → email → registered for this event → unique insert per day).
 3. Participant verifies by emailed OTP → short-lived cookie session.
 4. `generateCertificate` → `checkCertificateEligibility` → render PDF → upload → insert (unique constraint decides races).
 5. Anyone opens `/verify/{id}` → `verifyCertificate` returns only public fields.
