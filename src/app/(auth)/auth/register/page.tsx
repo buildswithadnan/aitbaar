@@ -1,12 +1,16 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth/authorization";
+import { registrationOpen } from "@/lib/auth/registration";
 import { RegisterForm } from "@/features/auth/forms";
 import { Notice } from "@/components/ui";
 
 export const metadata = { title: "Create organizer account" };
 
-export default function RegisterPage() {
+export default async function RegisterPage() {
+  if (await getCurrentUser()) redirect("/admin");
   // Enforced on the server too (see lib/auth/auth.ts).
-  const open = process.env.ALLOW_REGISTRATION !== "false";
+  const open = registrationOpen();
   return (
     <>
       <h1 className="mb-1 text-xl font-semibold">Create your organizer account</h1>

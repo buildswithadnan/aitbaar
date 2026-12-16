@@ -1,54 +1,58 @@
 import Link from "next/link";
-import { CalendarDays, FileBadge2, History, ImageIcon, LayoutDashboard, UsersRound } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { requirePageUser } from "@/lib/auth/authorization";
 import { Badge, Brand } from "@/components/ui";
 import { SignOutButton } from "@/features/auth/forms";
+import { AdminNav } from "@/features/admin/admin-nav";
+import { getAdminNav, ROLE_LABEL } from "@/features/admin/nav-model";
 
-const NAV = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/events", label: "Events", icon: CalendarDays },
-  { href: "/admin/templates", label: "Templates", icon: ImageIcon },
-  { href: "/admin/certificates", label: "Certificates", icon: FileBadge2 },
-  { href: "/admin/organizers", label: "Organizers", icon: UsersRound, adminOnly: true },
-  { href: "/admin/audit-logs", label: "Audit logs", icon: History, adminOnly: true },
-];
+const footerLink = "text-muted hover:text-ink";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await requirePageUser();
-  const items = NAV.filter((n) => !n.adminOnly || user.role === "ADMIN");
+  const items = getAdminNav(user.role);
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="shrink-0 border-b border-line bg-surface md:w-60 md:border-r md:border-b-0">
-        <div className="flex items-center justify-between px-5 py-4 md:block">
+      <aside className="shrink-0 border-b border-line bg-surface md:sticky md:top-0 md:flex md:h-screen md:w-60 md:flex-col md:overflow-y-auto md:border-r md:border-b-0">
+        <div className="flex items-center justify-between gap-3 px-5 py-4">
           <Brand />
+          <div className="flex items-center gap-2 md:hidden">
+            <Badge tone="brand">{ROLE_LABEL[user.role]}</Badge>
+            <SignOutButton className="min-h-9 px-3" />
+          </div>
         </div>
-        <nav aria-label="Main" className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:pb-0">
-          {items.map((n) => (
-            <Link
-              key={n.href}
-              href={n.href}
-              className="flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap text-ink hover:bg-white"
-            >
-              <n.icon className="size-4 text-muted" aria-hidden />
-              {n.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="hidden border-t border-line p-4 text-sm md:mt-8 md:block">
+        <AdminNav items={items} />
+        <div className="hidden border-t border-line p-4 text-sm md:mt-auto md:block">
           <p className="truncate font-medium">{user.name}</p>
           <p className="truncate text-xs text-muted">{user.email}</p>
-          <div className="mt-2 mb-2">
-            <Badge tone="brand">{user.role === "ADMIN" ? "Platform admin" : "Organizer"}</Badge>
+          <div className="mt-2 mb-3">
+            <Badge tone="brand">{ROLE_LABEL[user.role]}</Badge>
           </div>
+          <Link
+            href="/"
+            className="mb-1 flex min-h-9 items-center gap-2 rounded-md px-2 text-sm text-muted hover:bg-white hover:text-ink"
+          >
+            <ExternalLink className="size-4" aria-hidden /> Public site
+          </Link>
           <SignOutButton />
         </div>
       </aside>
-      <main className="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8">
-        <div className="mx-auto max-w-6xl">{children}</div>
-        <div className="mt-8 border-t border-line pt-4 md:hidden">
-          <SignOutButton />
-        </div>
-      </main>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <main className="flex-1 px-4 py-6 md:px-8 md:py-8">
+          <div className="mx-auto max-w-6xl">{children}</div>
+        </main>
+        <footer className="border-t border-line px-4 py-4 md:px-8">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-muted">
+            <p>Aitbaar · Participation you can trust · A Zeppelin Labs product</p>
+            <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-1">
+              <Link href="/" className={footerLink}>Public site</Link>
+              <Link href="/certificates" className={footerLink}>Participant portal</Link>
+              <Link href="/verify" className={footerLink}>Verify a certificate</Link>
+            </nav>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 }

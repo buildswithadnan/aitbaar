@@ -21,7 +21,10 @@ import {
   UserPlus,
   type LucideIcon,
 } from "lucide-react";
-import { Brand, ButtonLink } from "@/components/ui";
+import { ButtonLink } from "@/components/ui";
+import { SiteFooter } from "@/components/site/site-footer";
+import { SiteHeader } from "@/components/site/site-header";
+import { getSiteState } from "@/components/site/site-state";
 
 export const metadata = {
   title: "Aitbaar | Participation you can trust",
@@ -124,24 +127,11 @@ function SectionHeading({ id, eyebrow, title, text }: { id: string; eyebrow: str
 const pill =
   "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors";
 
-export default function Home() {
+export default async function Home() {
+  const state = await getSiteState();
   return (
     <div className="flex min-h-screen flex-col bg-white">
-      <header className="sticky top-0 z-20 border-b border-line bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-          <Brand />
-          <nav aria-label="Primary" className="hidden items-center gap-6 text-sm font-medium md:flex">
-            <a href="#how-it-works" className="text-muted hover:text-ink">How it works</a>
-            <a href="#features" className="text-muted hover:text-ink">Features</a>
-            <a href="#verification" className="text-muted hover:text-ink">Verification</a>
-            <Link href="/certificates" className="text-muted hover:text-ink">Get my certificate</Link>
-          </nav>
-          <div className="flex items-center gap-2">
-            <ButtonLink href="/auth/login" variant="ghost" className="hidden sm:inline-flex">Sign in</ButtonLink>
-            <ButtonLink href="/auth/register">Create organizer account</ButtonLink>
-          </div>
-        </div>
-      </header>
+      <SiteHeader landing />
 
       <main>
         {/* Hero */}
@@ -157,17 +147,31 @@ export default function Home() {
                 actually showed up, and attendees generate certificates that anyone can verify online.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <ButtonLink href="/auth/register" className="min-h-12 px-6 text-base">
-                  Create organizer account <ArrowRight className="size-4" aria-hidden />
-                </ButtonLink>
+                {state.user ? (
+                  <ButtonLink href="/admin" className="min-h-12 px-6 text-base">
+                    Go to dashboard <ArrowRight className="size-4" aria-hidden />
+                  </ButtonLink>
+                ) : state.registrationOpen ? (
+                  <ButtonLink href="/auth/register" className="min-h-12 px-6 text-base">
+                    Create organizer account <ArrowRight className="size-4" aria-hidden />
+                  </ButtonLink>
+                ) : (
+                  <ButtonLink href="/auth/login" className="min-h-12 px-6 text-base">
+                    Organizer sign in <ArrowRight className="size-4" aria-hidden />
+                  </ButtonLink>
+                )}
                 <ButtonLink href="/certificates" variant="secondary" className="min-h-12 px-6 text-base">
-                  Get my certificate
+                  {state.hasParticipantSession ? "My certificates" : "Get my certificate"}
                 </ButtonLink>
               </div>
               <p className="mt-4 text-sm text-muted">
-                Already organizing?{" "}
-                <Link href="/auth/login" className="font-medium text-brand underline">Sign in</Link>
-                {" · "}
+                {!state.user && (
+                  <>
+                    Already organizing?{" "}
+                    <Link href="/auth/login" className="font-medium text-brand underline">Sign in</Link>
+                    {" · "}
+                  </>
+                )}
                 Have a certificate?{" "}
                 <Link href="/verify" className="font-medium text-brand underline">Verify it</Link>
               </p>
@@ -245,8 +249,12 @@ export default function Home() {
                     </li>
                   ))}
                 </ol>
-                <ButtonLink href="/auth/register" variant="secondary" className="mt-6">
-                  Start organizing
+                <ButtonLink
+                  href={state.user ? "/admin" : state.registrationOpen ? "/auth/register" : "/auth/login"}
+                  variant="secondary"
+                  className="mt-6"
+                >
+                  {state.user ? "Open dashboard" : state.registrationOpen ? "Start organizing" : "Organizer sign in"}
                 </ButtonLink>
               </div>
 
@@ -377,32 +385,30 @@ export default function Home() {
                 <h2 id="cta-heading" className="text-2xl font-semibold tracking-tight">
                   Run your next event with proof of attendance.
                 </h2>
-                <p className="mt-2 text-muted">Create an organizer account, import your registrations and open check-in.</p>
+                <p className="mt-2 text-muted">
+                  {state.user
+                    ? "Open your dashboard to create an event, import your registrations and open check-in."
+                    : "Create an organizer account, import your registrations and open check-in."}
+                </p>
               </div>
               <div className="flex flex-wrap gap-3">
-                <ButtonLink href="/auth/register" className="min-h-12 px-6 text-base">Create organizer account</ButtonLink>
-                <ButtonLink href="/auth/login" variant="secondary" className="min-h-12 px-6 text-base">Sign in</ButtonLink>
+                {state.user ? (
+                  <ButtonLink href="/admin" className="min-h-12 px-6 text-base">Go to dashboard</ButtonLink>
+                ) : (
+                  <>
+                    {state.registrationOpen && (
+                      <ButtonLink href="/auth/register" className="min-h-12 px-6 text-base">Create organizer account</ButtonLink>
+                    )}
+                    <ButtonLink href="/auth/login" variant="secondary" className="min-h-12 px-6 text-base">Sign in</ButtonLink>
+                  </>
+                )}
               </div>
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-line bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 py-8 text-sm text-muted sm:flex-row sm:items-center">
-          <div>
-            <Brand />
-            <p className="mt-2">Participation you can trust.</p>
-          </div>
-          <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2">
-            <Link href="/auth/login" className="hover:text-ink">Organizer sign in</Link>
-            <Link href="/auth/register" className="hover:text-ink">Create account</Link>
-            <Link href="/certificates" className="hover:text-ink">Get my certificate</Link>
-            <Link href="/verify" className="hover:text-ink">Verify a certificate</Link>
-          </nav>
-          <p>© Zeppelin Labs</p>
-        </div>
-      </footer>
+      <SiteFooter variant="full" />
     </div>
   );
 }

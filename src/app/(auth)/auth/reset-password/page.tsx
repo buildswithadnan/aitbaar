@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { ResetPasswordForm } from "@/features/auth/forms";
 
 export const metadata = { title: "Set new password" };
@@ -11,6 +12,9 @@ export default function ResetPasswordPage() {
       <Suspense>
         <ResetPasswordForm />
       </Suspense>
+      <Link href="/auth/login" className="mt-4 block text-center text-sm font-medium text-brand underline">
+        Back to sign in
+      </Link>
     </>
   );
 }

@@ -10,7 +10,7 @@ export default async function AttendancePage({ params }: { params: Promise<{ tok
   const event = await getEventForAttendance(token);
 
   return (
-    <PublicShell>
+    <PublicShell header="minimal" footer="minimal">
       <Card className="p-5 sm:p-6">
         {!event ? (
           <Notice tone="bad">Invalid attendance link.</Notice>

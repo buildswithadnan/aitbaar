@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { authClient } from "@/lib/auth/auth-client";
 import { Button, Field, Input, Notice } from "@/components/ui";
+import { PasswordInput } from "@/components/password-input";
 
 function safeNext(value: string | null): string {
   return value && value.startsWith("/admin") && !value.startsWith("//") ? value : "/admin";
@@ -47,7 +48,7 @@ export function LoginForm() {
         <Input id="email" name="email" type="email" autoComplete="email" required />
       </Field>
       <Field label="Password" htmlFor="password">
-        <Input id="password" name="password" type="password" autoComplete="current-password" required />
+        <PasswordInput id="password" name="password" autoComplete="current-password" required />
       </Field>
       <Button type="submit" className="w-full" disabled={pending}>
         {pending ? "Signing in…" : "Sign in"}
@@ -101,7 +102,7 @@ export function RegisterForm() {
         <Input id="email" name="email" type="email" autoComplete="email" required />
       </Field>
       <Field label="Password" htmlFor="password" hint="At least 10 characters.">
-        <Input id="password" name="password" type="password" autoComplete="new-password" minLength={10} required />
+        <PasswordInput id="password" name="password" autoComplete="new-password" minLength={10} required />
       </Field>
       <Button type="submit" className="w-full" disabled={pending}>
         {pending ? "Creating account…" : "Create account"}
@@ -164,7 +165,7 @@ export function ResetPasswordForm() {
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
       {error && <Notice tone="bad">{error}</Notice>}
       <Field label="New password" htmlFor="password" hint="At least 10 characters.">
-        <Input id="password" name="password" type="password" autoComplete="new-password" minLength={10} required />
+        <PasswordInput id="password" name="password" autoComplete="new-password" minLength={10} required />
       </Field>
       <Button type="submit" className="w-full" disabled={pending}>
         {pending ? "Saving…" : "Set new password"}
@@ -173,12 +174,12 @@ export function ResetPasswordForm() {
   );
 }
 
-export function SignOutButton() {
+export function SignOutButton({ className }: { className?: string }) {
   const router = useRouter();
   return (
     <Button
       variant="ghost"
-      className="w-full justify-start"
+      className={className ?? "w-full justify-start"}
       onClick={async () => {
         await authClient.signOut();
         router.replace("/auth/login");

@@ -1,0 +1,44 @@
+export interface NavLink {
+  href: string;
+  label: string;
+}
+
+export interface NavAction extends NavLink {
+  primary?: boolean;
+}
+
+export interface SiteNavInput {
+  /** A staff (organizer or platform admin) session exists. */
+  signedInStaff: boolean;
+  /** A participant has verified their email in the certificate portal. */
+  hasParticipantSession: boolean;
+  registrationOpen: boolean;
+  /** Landing page: show in-page section anchors. */
+  landing: boolean;
+}
+
+/** What the public header shows. Pure, so the conditional rules can be tested. */
+export function getSiteNav(input: SiteNavInput): { links: NavLink[]; actions: NavAction[] } {
+  const portal: NavLink = {
+    href: "/certificates",
+    label: input.hasParticipantSession ? "My certificates" : "Get my certificate",
+  };
+
+  const links: NavLink[] = input.landing
+    ? [
+        { href: "#how-it-works", label: "How it works" },
+        { href: "#features", label: "Features" },
+        { href: "#verification", label: "Verification" },
+        portal,
+      ]
+    : [portal, { href: "/verify", label: "Verify a certificate" }];
+
+  const actions: NavAction[] = input.signedInStaff
+    ? [{ href: "/admin", label: "Dashboard", primary: true }]
+    : [
+        { href: "/auth/login", label: "Sign in" },
+        ...(input.registrationOpen ? [{ href: "/auth/register", label: "Create organizer account", primary: true }] : []),
+      ];
+
+  return { links, actions };
+}

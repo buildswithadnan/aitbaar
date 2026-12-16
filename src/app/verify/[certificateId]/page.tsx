@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PublicShell } from "@/components/public-shell";
 import { Card, formatDate } from "@/components/ui";
 import { consumeRateLimit, getClientIp, RATE_LIMITS } from "@/lib/security/rate-limit";
@@ -51,6 +52,9 @@ export default async function VerifyPage({ params }: { params: Promise<{ certifi
             We could not find a certificate with this ID. Check the ID and try again.
           </p>
         </Card>
+        <Link href="/verify" className="mt-4 block text-center text-sm font-medium text-brand underline">
+          Try another certificate ID
+        </Link>
       </PublicShell>
     );
   }
@@ -73,6 +77,9 @@ export default async function VerifyPage({ params }: { params: Promise<{ certifi
           <Row label="Certificate ID" value={result.certificateId} />
         </dl>
       </Card>
+      <Link href="/verify" className="mt-4 block text-center text-sm font-medium text-brand underline">
+        Verify another certificate
+      </Link>
     </PublicShell>
   );
 }

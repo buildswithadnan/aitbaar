@@ -3,7 +3,7 @@ import { requirePageUser } from "@/lib/auth/authorization";
 import { AppError } from "@/lib/errors";
 import { getCertificateTemplate } from "@/server/services/template.service";
 import { templateConfigSchema } from "@/lib/certificates/template-config";
-import { PageHeader } from "@/components/ui";
+import { BackLink, PageHeader } from "@/components/ui";
 import { TemplateEditor } from "@/features/templates/template-editor";
 import { updateTemplateAction } from "@/features/templates/actions";
 
@@ -20,6 +20,7 @@ export default async function EditTemplatePage({ params }: { params: Promise<{ t
   const config = templateConfigSchema.parse(template.configuration);
   return (
     <>
+      <BackLink href="/admin/templates">All templates</BackLink>
       <PageHeader title={template.name} description="Changes apply to certificates generated after you save. Issued certificates are not altered." />
       <TemplateEditor
         mode="edit"

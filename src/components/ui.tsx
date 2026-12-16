@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
@@ -97,6 +98,15 @@ export function Badge({ tone = "neutral", children }: { tone?: keyof typeof badg
 
 export function Card({ className, ...props }: ComponentProps<"section">) {
   return <section className={cx("rounded-lg border border-line bg-white", className)} {...props} />;
+}
+
+export function BackLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="mb-3 inline-flex min-h-8 items-center gap-1 text-sm text-muted hover:text-ink">
+      <ArrowLeft className="size-4" aria-hidden />
+      {children}
+    </Link>
+  );
 }
 
 export function PageHeader({
