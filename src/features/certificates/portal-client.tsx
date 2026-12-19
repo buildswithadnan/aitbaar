@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { Button, ButtonLink, Field, Input, Notice } from "@/components/ui";
 import { ActionButton } from "@/components/client";
+import { cancelRegistrationAction } from "@/features/registration/public-actions";
 import {
   generateCertificateAction,
   participantSignOutAction,
@@ -129,5 +130,18 @@ export function PortalSignOut() {
     >
       Not you? Sign out
     </Button>
+  );
+}
+
+/** The guest cancels their own registration (allowed by the organizer, and only before they check in). */
+export function CancelRegistrationButton({ eventId, eventName }: { eventId: string; eventName: string }) {
+  return (
+    <ActionButton
+      variant="ghost"
+      action={() => cancelRegistrationAction(eventId)}
+      confirm={`Cancel your registration for ${eventName}? Your place will be given up.`}
+    >
+      Cancel registration
+    </ActionButton>
   );
 }

@@ -33,7 +33,7 @@ export default async function CertificatesPortalPage() {
         <PortalSignOut />
       </div>
       {events.length === 0 ? (
-        <EmptyState title="No events found" description="You are not registered for any events." />
+        <EmptyState title="No events found" description="You have no current registrations." />
       ) : (
         <ul className="space-y-4">
           {events.map((e) => (

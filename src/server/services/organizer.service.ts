@@ -1,7 +1,7 @@
 import { db } from "@/lib/db/client";
 import { AppError } from "@/lib/errors";
 import { assertAdmin, type Actor } from "@/lib/auth/access";
-import { countPresentPeople, getEventStats, withPresentCounts } from "@/server/repositories/event.repository";
+import { countPresentPeople, getEventStats, GOING_ONLY, withPresentCounts } from "@/server/repositories/event.repository";
 import { writeAudit } from "./audit.service";
 import type { EventStatus, Prisma } from "@/generated/prisma/client";
 
@@ -18,7 +18,7 @@ export async function getPlatformSummary(actor: Actor) {
       db.user.count({ where: { role: "HOST", createdAt: { gte: since } } }),
       db.event.count(),
       db.event.count({ where: { attendanceStatus: "OPEN" } }),
-      db.registration.count(),
+      db.registration.count({ where: { status: "GOING" } }),
       countPresentPeople(), // people who attended, once per event (not once per day)
       db.certificate.count(),
       db.certificate.count({ where: { status: "REVOKED" } }),
@@ -36,14 +36,14 @@ export async function getPlatformSummary(actor: Actor) {
       take: 6,
       include: {
         createdBy: { select: { id: true, name: true } },
-        _count: { select: { registrations: true, certificates: true, days: true } },
+        _count: { select: { registrations: GOING_ONLY, certificates: true, days: true } },
       },
     }),
     db.event.findMany({
       where: { attendanceStatus: "OPEN" },
       orderBy: { date: "desc" },
       take: 5,
-      include: { createdBy: { select: { name: true } }, _count: { select: { registrations: true, days: true } } },
+      include: { createdBy: { select: { name: true } }, _count: { select: { registrations: GOING_ONLY, days: true } } },
     }),
   ]);
   const [recentEvents, live] = await Promise.all([withPresentCounts(recentEventsRaw), withPresentCounts(liveRaw)]);
@@ -140,7 +140,7 @@ export async function getOrganizerDetail(actor: Actor, userId: string) {
       where: { createdById: userId },
       orderBy: { date: "desc" },
       take: 50,
-      include: { _count: { select: { registrations: true, certificates: true, days: true } } },
+      include: { _count: { select: { registrations: GOING_ONLY, certificates: true, days: true } } },
     }),
     db.certificate.count({ where: { event: { createdById: userId } } }),
     db.auditLog.findMany({
@@ -219,7 +219,7 @@ export async function listAllEvents(
       take: pageSize,
       include: {
         createdBy: { select: { id: true, name: true, suspendedAt: true, organizerProfile: { select: { slug: true } } } },
-        _count: { select: { registrations: true, certificates: true, days: true } },
+        _count: { select: { registrations: GOING_ONLY, certificates: true, days: true } },
       },
     }),
   ]);

@@ -12,6 +12,11 @@ Registration is not attendance. A participant is eligible for a certificate only
 event **and** have a `PRESENT` attendance record. Participants generate their own certificates; there is no admin
 bulk generation. Every certificate has a public verification page.
 
+Guests can register themselves from the public event page, Luma-style: ticket types with their own capacity, sales
+window and approval setting, custom questions, an optional waitlist, and a guest list where the organizer approves or
+declines. CSV import still works. Only confirmed (Going) guests can check in and get certificates. Paid tickets and
+group registration are designed but not built (`docs/future/`).
+
 Events can run over several days. Attendance is recorded per day, and the organizer chooses whether to issue a
 certificate for each day, a completion certificate for people who attended every day (or a minimum number of days),
 or both. Check-in uses one link for the whole event or one link per day, as the organizer chooses.
@@ -61,7 +66,7 @@ Secrets are never exposed through `NEXT_PUBLIC_*`.
 
 - **Organizers** sign up at `/auth/register` and run everything from `/organizer`. Each organizer gets a public page at `/o/{slug}` and each published event gets one at `/o/{slug}/{event}`.
 - **The platform admin** (created with `npm run admin:create`) oversees the platform from `/admin`: organizers, all events, all certificates and audit logs, and can suspend organizers.
-- **Participants** need no account: they check in with the event's link or QR code and generate certificates at `/certificates`.
+- **Participants** need no account: they register on the event page (or are imported by the organizer), check in with the event's link or QR code, and generate certificates at `/certificates`.
 
 ## Documentation
 
@@ -69,7 +74,9 @@ Secrets are never exposed through `NEXT_PUBLIC_*`.
 - [Architecture](docs/architecture.md)
 - [Database](docs/database.md)
 - [Authentication](docs/authentication.md)
+- [Registration](docs/registration.md)
 - [Attendance](docs/attendance.md)
 - [Certificate generation](docs/certificate-generation.md)
 - [Deployment](docs/deployment.md)
 - [Security](docs/security.md)
+- Future designs (not built): [Paid tickets](docs/future/payments.md), [Group registration](docs/future/group-registration.md)

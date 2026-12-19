@@ -26,7 +26,9 @@ Evaluated server-side in this order; the client decides nothing:
 1. Token format valid and resolves under the event's current mode → otherwise "Invalid attendance link."
 2. The resolved day is `OPEN` → otherwise "Attendance is currently closed."
 3. Email valid, normalised (trim, lower-case).
-4. Participant is registered for **this** event → otherwise "This email is not registered for this event."
+4. Participant is registered for **this** event with status `GOING` → otherwise "This email is not registered for
+   this event." Pending, waitlisted and not-going guests get the same answer as unknown emails
+   (see [registration.md](registration.md)). Manual attendance is limited to `GOING` guests too.
 5. Insert attendance. `UNIQUE(dayId, participantId)` rejects duplicates → "Your attendance has already been recorded."
 
 The response includes `dayNumber`, `totalDays` and `dayLabel` so the participant sees which day was recorded.

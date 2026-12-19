@@ -28,6 +28,9 @@ number. Organizers edit it at `/organizer/profile`.
 a link to the certificate portal when certificates are enabled. Multi-day events also show the schedule (day number,
 date, label, times) and the date range. Day tokens are never included.
 
+- When the organizer turns registration on, the page has a **Registration** card with a Register (or Join waitlist)
+  button, the visible ticket types and their availability. A participant signed in to `/certificates` sees their own
+  status there instead. See [registration.md](registration.md).
 - Draft events are not public (404). Publishing makes the page live.
 - The page deliberately does **not** contain the check-in link. The check-in token is what stops people who are not at
   the event from checking in, so publishing it would defeat it.

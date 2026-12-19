@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Award, CalendarCheck } from "lucide-react";
 import { Badge, Card, formatDate } from "@/components/ui";
 import { scheduleRangeText } from "@/lib/events/schedule";
-import { DownloadLink, GenerateButton } from "./portal-client";
+import { CancelRegistrationButton, DownloadLink, GenerateButton } from "./portal-client";
 import type { DayCertificateState, PortalCompletion, PortalDay } from "@/server/services/certificate.service";
 
 interface Item {
@@ -12,6 +12,10 @@ interface Item {
   endDate: Date;
   totalDays: number;
   multiDay: boolean;
+  registrationStatus: "GOING" | "PENDING" | "WAITLIST" | "NOT_GOING";
+  registrationId: string;
+  ticketName: string | null;
+  canCancel: boolean;
   days: PortalDay[];
   completion: PortalCompletion | null;
 }
@@ -38,11 +42,31 @@ export function EventCertificateCard({ item, detailed = false }: { item: Item; d
           <p className="text-sm text-muted">
             {dateText}
             {item.multiDay ? ` · ${item.totalDays} days` : ""}
+            {item.ticketName ? ` · ${item.ticketName}` : ""}
           </p>
         </div>
+        {item.registrationStatus === "PENDING" && <Badge tone="warn">Pending approval</Badge>}
+        {item.registrationStatus === "WAITLIST" && <Badge tone="brand">Waitlist</Badge>}
       </div>
 
-      <div className="mt-4">{item.multiDay ? <MultiDay item={item} /> : <SingleDay item={item} />}</div>
+      {item.registrationStatus === "GOING" ? (
+        <div className="mt-4">{item.multiDay ? <MultiDay item={item} /> : <SingleDay item={item} />}</div>
+      ) : (
+        <p className="mt-4 text-sm text-muted">
+          {item.registrationStatus === "PENDING"
+            ? "The organizer is reviewing your registration. You can check in and get certificates once you are approved."
+            : "The event is full. The organizer may approve you if a place opens up."}
+        </p>
+      )}
+
+      {item.canCancel && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+          <p className="text-xs text-muted">
+            Registration ID <span className="font-mono">{item.registrationId}</span>
+          </p>
+          <CancelRegistrationButton eventId={item.eventId} eventName={item.eventName} />
+        </div>
+      )}
     </Card>
   );
 }

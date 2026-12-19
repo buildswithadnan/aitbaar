@@ -158,11 +158,17 @@ describe("public event and organizer pages", () => {
     expect(Object.keys(event!.event).sort()).toEqual(
       [
         "attendanceStatus", "certificateEnabled", "certificatesAvailable", "completionCertificate", "completionEnabled",
-        "date", "dayCertificates", "days", "description", "endDate", "endTime", "id", "location", "name", "slug",
-        "startDate", "startTime", "status", "totalDays",
+        "date", "dayCertificates", "days", "description", "endDate", "endTime", "id", "location", "name", "registration",
+        "slug", "startDate", "startTime", "status", "totalDays",
       ].sort(),
     );
     expect(Object.keys(page!.profile).sort()).toEqual(["bio", "createdAt", "displayName", "location", "slug", "website"]);
+    // The registration block never carries counts, capacities or anything about other guests.
+    const reg = event!.event.registration;
+    expect(Object.keys(reg).sort()).toEqual(["fields", "questions", "reason", "showTicketNames", "state", "tickets"]);
+    for (const t of reg.tickets) {
+      expect(Object.keys(t).sort()).toEqual(["availability", "description", "id", "name", "requireApproval", "salesEndAt", "salesStartAt"]);
+    }
   });
 
   it("resolves an event by slug with its organizer, and hides drafts", async () => {

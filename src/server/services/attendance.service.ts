@@ -205,8 +205,10 @@ export async function markAttendance(token: string, emailInput: string, ctx: { i
   const email = parsed.data;
   await enforceRateLimit(RATE_LIMITS.attendanceEmail, `${day.id}:${email}`);
 
+  // Only GOING guests can check in. Pending, waitlisted and not-going guests get the same answer as
+  // unknown emails, so check-in cannot be used to discover who applied.
   const registration = await db.registration.findFirst({
-    where: { eventId: event.id, participant: { email } },
+    where: { eventId: event.id, status: "GOING", participant: { email } },
     select: { participantId: true },
   });
   if (!registration) throw new AppError("NOT_REGISTERED", "This email is not registered for this event.");
@@ -274,6 +276,7 @@ export async function getAttendance(
 
   const where: Prisma.RegistrationWhereInput = {
     eventId,
+    status: "GOING",
     ...(participantFilter ? { participantId: participantFilter } : {}),
     ...(q
       ? {
@@ -357,9 +360,11 @@ export async function setAttendanceManually(
   const { day } = await pickDay(eventId, dayId);
   const registration = await db.registration.findUnique({
     where: { eventId_participantId: { eventId, participantId } },
-    select: { id: true },
+    select: { id: true, status: true },
   });
-  if (!registration) throw new AppError("NOT_REGISTERED", "This participant is not registered for this event.");
+  if (!registration || registration.status !== "GOING") {
+    throw new AppError("NOT_REGISTERED", "Only guests who are Going can be marked present.");
+  }
 
   await db.$transaction(async (tx) => {
     const before = await tx.attendance.findUnique({ where: { dayId_participantId: { dayId: day.id, participantId } } });

@@ -2,6 +2,9 @@ import { db } from "@/lib/db/client";
 import { completionOffered, completionProgress } from "@/lib/certificates/completion";
 import { Prisma } from "@/generated/prisma/client";
 
+/** `_count` filter: only GOING guests count as registered. */
+export const GOING_ONLY = { where: { status: "GOING" as const } };
+
 export interface DayStats {
   dayId: string;
   dayNumber: number;
@@ -10,7 +13,11 @@ export interface DayStats {
 }
 
 export interface EventStats {
+  /** GOING guests. */
   registered: number;
+  /** Form registrations waiting for the organizer. */
+  pending: number;
+  waitlist: number;
   totalDays: number;
   /** People who attended at least one day. */
   present: number;
@@ -32,7 +39,7 @@ export interface EventStats {
 }
 
 export async function getEventStats(eventId: string): Promise<EventStats> {
-  const [event, days, registered, byParticipant, byDay, byType] = await Promise.all([
+  const [event, days, registered, byParticipant, byDay, byType, byStatus] = await Promise.all([
     db.event.findUnique({
       where: { id: eventId },
       select: {
@@ -45,11 +52,17 @@ export async function getEventStats(eventId: string): Promise<EventStats> {
       },
     }),
     db.eventDay.findMany({ where: { eventId }, orderBy: { dayNumber: "asc" }, select: { id: true, dayNumber: true } }),
-    db.registration.count({ where: { eventId } }),
+    db.registration.count({ where: { eventId, status: "GOING" } }),
     db.attendance.groupBy({ by: ["participantId"], where: { eventId, status: "PRESENT" }, _count: { _all: true } }),
     db.attendance.groupBy({ by: ["dayId"], where: { eventId, status: "PRESENT" }, _count: { _all: true } }),
     db.certificate.groupBy({ by: ["certificateType"], where: { eventId }, _count: { _all: true } }),
+    db.registration.groupBy({
+      by: ["status"],
+      where: { eventId, status: { in: ["PENDING", "WAITLIST"] } },
+      _count: { _all: true },
+    }),
   ]);
+  const statusCount = (s: string) => byStatus.find((b) => b.status === s)?._count._all ?? 0;
 
   const totalDays = days.length;
   const present = byParticipant.length;
@@ -83,6 +96,8 @@ export async function getEventStats(eventId: string): Promise<EventStats> {
 
   return {
     registered,
+    pending: statusCount("PENDING"),
+    waitlist: statusCount("WAITLIST"),
     totalDays,
     present,
     absent: Math.max(0, registered - present),
@@ -142,7 +157,7 @@ export async function findEvents(where: Prisma.EventWhereInput, skip: number, ta
       orderBy: { date: "desc" },
       skip,
       take,
-      include: { _count: { select: { registrations: true, attendances: true, certificates: true, days: true } } },
+      include: { _count: { select: { registrations: GOING_ONLY, attendances: true, certificates: true, days: true } } },
     }),
   ]);
   return { total, events: await withPresentCounts(found) };

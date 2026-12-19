@@ -6,10 +6,11 @@ import { formatDateOnly, orderDays } from "@/lib/events/schedule";
 import { completionOffered, validateMinDays } from "@/lib/certificates/completion";
 import { assertEventAccess, assertTemplateAccess, type Actor } from "@/lib/auth/access";
 import { assertTransition } from "@/features/events/state";
-import { countPresentPeople, findEvents, getEventStats, withPresentCounts } from "@/server/repositories/event.repository";
+import { countPresentPeople, findEvents, getEventStats, GOING_ONLY, withPresentCounts } from "@/server/repositories/event.repository";
 import { writeAudit } from "./audit.service";
 import { ensureOrganizerProfile } from "./organizer-profile.service";
 import { reconcileCompletionSettings, syncAttendanceState } from "./event-days";
+import { DEFAULT_TICKET_NAME } from "@/lib/registration/tickets";
 import { Prisma, type EventStatus } from "@/generated/prisma/client";
 
 function parseInput(raw: unknown) {
@@ -61,6 +62,8 @@ export async function createEvent(actor: Actor, raw: unknown) {
                 attendanceToken: checkInMode === "DAY_LINKS" ? generateToken(10) : null,
               })),
             },
+            // Every event has at least one ticket type; imports and the registration form use it.
+            ticketTypes: { create: { name: DEFAULT_TICKET_NAME, position: 0 } },
           },
           include: { days: { orderBy: { dayNumber: "asc" } } },
         });
@@ -372,7 +375,7 @@ export async function getDashboardSummary(actor: Actor) {
   const templateScope = actor.role === "ADMIN" ? {} : { createdById: actor.id };
   const [events, participants, attendance, certificates, templates, recentRaw, liveRaw] = await Promise.all([
     db.event.count({ where: scope }),
-    db.registration.count({ where: { event: scope } }),
+    db.registration.count({ where: { event: scope, status: "GOING" } }),
     // People who attended, counted once per event (not once per day).
     countPresentPeople(actor.role === "ADMIN" ? undefined : actor.id),
     db.certificate.count({ where: { event: scope } }),
@@ -381,14 +384,14 @@ export async function getDashboardSummary(actor: Actor) {
       where: scope,
       orderBy: { createdAt: "desc" },
       take: 6,
-      include: { _count: { select: { registrations: true, certificates: true, days: true } } },
+      include: { _count: { select: { registrations: GOING_ONLY, certificates: true, days: true } } },
     }),
     db.event.findMany({
       where: { ...scope, attendanceStatus: "OPEN" },
       orderBy: { date: "desc" },
       take: 5,
       include: {
-        _count: { select: { registrations: true, days: true } },
+        _count: { select: { registrations: GOING_ONLY, days: true } },
         days: { where: { attendanceStatus: "OPEN" }, orderBy: { dayNumber: "asc" }, select: { id: true, dayNumber: true, label: true } },
       },
     }),

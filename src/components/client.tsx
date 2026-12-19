@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type ComponentProps } from "react";
+import { startTransition, useState, useTransition, type ComponentProps, type FormEvent } from "react";
 import { Button, Notice } from "@/components/ui";
 import type { FormState } from "@/features/form-state";
 
@@ -64,6 +64,18 @@ export function CopyButton({ value, label = "Copy" }: { value: string; label?: s
       {copied ? "Copied" : label}
     </Button>
   );
+}
+
+/**
+ * `onSubmit` handler that runs a `useActionState` action without React's automatic form reset, so a
+ * validation error does not wipe what the person typed.
+ */
+export function submitKeepingValues(action: (fd: FormData) => void) {
+  return (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startTransition(() => action(fd));
+  };
 }
 
 export function FormMessage({ state }: { state: FormState | null }) {

@@ -13,6 +13,7 @@ import {
   type CompletionProgress,
 } from "@/lib/certificates/completion";
 import { dayLabelText, formatLongDate, scheduleRangeText } from "@/lib/events/schedule";
+import { ACTIVE_STATUSES, canGuestCancel } from "@/lib/registration/state";
 import { writeAudit } from "./audit.service";
 import { Prisma, type CertificateType } from "@/generated/prisma/client";
 
@@ -77,6 +78,7 @@ export async function checkCertificateEligibility(input: {
   const registration = await db.registration.findUnique({
     where: { eventId_participantId: { eventId: input.eventId, participantId: input.participantId } },
     select: {
+      status: true,
       event: {
         select: {
           status: true,
@@ -90,7 +92,8 @@ export async function checkCertificateEligibility(input: {
       },
     },
   });
-  if (!registration) return { eligible: false, reason: "NOT_REGISTERED" };
+  // Only GOING guests are registered for certificate purposes.
+  if (!registration || registration.status !== "GOING") return { eligible: false, reason: "NOT_REGISTERED" };
   const event = registration.event;
 
   if (kind === "DAY") {
@@ -183,14 +186,18 @@ const dayStartUtc = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d
 
 /** Events a participant is registered for, with the state of each day's certificate and the completion certificate. */
 export async function getEligibleEvents(participantId: string, now: Date = new Date()) {
+  // Not-going registrations (declined or cancelled) are hidden; pending and waitlisted ones show their status.
   const registrations = await db.registration.findMany({
-    where: { participantId },
+    where: { participantId, status: { in: ACTIVE_STATUSES } },
     include: {
+      ticketType: { select: { name: true } },
       event: {
         select: {
           id: true,
           name: true,
           status: true,
+          allowGuestCancel: true,
+          _count: { select: { ticketTypes: true } },
           certificateEnabled: true,
           certificateTemplateId: true,
           completionEnabled: true,
@@ -258,6 +265,7 @@ export async function getEligibleEvents(participantId: string, now: Date = new D
 
     const first = e.days[0]?.date ?? new Date(0);
     const last = e.days[e.days.length - 1]?.date ?? first;
+    const checkedIn = attendedCount > 0;
     return {
       eventId: e.id,
       eventName: e.name,
@@ -265,8 +273,14 @@ export async function getEligibleEvents(participantId: string, now: Date = new D
       endDate: last,
       totalDays: e.days.length,
       multiDay: e.days.length > 1,
-      days,
-      completion,
+      registrationStatus: r.status,
+      registrationId: r.registrationId,
+      // A ticket name means something only when the event has more than one ticket type.
+      ticketName: e._count.ticketTypes > 1 ? r.ticketType.name : null,
+      canCancel: canGuestCancel({ allowGuestCancel: e.allowGuestCancel, status: r.status, checkedIn }),
+      // Certificates are only for GOING guests.
+      days: r.status === "GOING" ? days : [],
+      completion: r.status === "GOING" ? completion : null,
     };
   });
 

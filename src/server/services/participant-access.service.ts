@@ -4,6 +4,7 @@ import { sendEmail } from "@/lib/email";
 import { enforceRateLimit, RATE_LIMITS } from "@/lib/security/rate-limit";
 import { generateOtp, generateToken, safeEqualHex, sha256 } from "@/lib/security/tokens";
 import { emailSchema } from "@/lib/validation/email";
+import { ACTIVE_STATUSES } from "@/lib/registration/state";
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -31,9 +32,11 @@ export async function requestParticipantOtp(emailInput: string, ctx: { ip: strin
   await enforceRateLimit(RATE_LIMITS.otpRequest, ctx.ip);
   await enforceRateLimit(RATE_LIMITS.otpRequest, `email:${email}`);
 
+  // Going, pending and waitlisted guests can sign in (to see their status, cancel, or get certificates).
+  // Declined and cancelled guests are treated like unknown emails.
   const participant = await db.participant.findUnique({
     where: { email },
-    select: { id: true, registrations: { select: { id: true }, take: 1 } },
+    select: { id: true, registrations: { where: { status: { in: ACTIVE_STATUSES } }, select: { id: true }, take: 1 } },
   });
   if (participant && participant.registrations.length > 0) {
     const code = generateOtp();

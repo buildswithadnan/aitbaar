@@ -8,7 +8,8 @@
 | Tokens | Attendance tokens (event-level and per-day) use `crypto.randomBytes` with unbiased base62. A token resolves only under the event's current check-in mode, so old links stop working after a mode switch. OTP codes use `crypto.randomInt` |
 | OTP and sessions | Codes and session tokens are stored hashed. Single use, expiry, attempt cap, timing-safe compare |
 | Enumeration | OTP request, password reset and certificate download give the same answer for unknown and known inputs |
-| Rate limiting | PostgreSQL fixed windows (`Throttle`): attendance, OTP request and verify, certificate generation, public verification. Better Auth limits its own endpoints (database storage) |
+| Registration form | Only `GOING` guests can check in or get certificates. Registration never signs anyone in, so the portal still needs the email code. A hidden honeypot field drops bot submissions. Stored participant details are never overwritten by a form. Public registration data is an explicit field list without counts, capacities or guest data. Seat-changing writes lock the event row. See [registration.md](registration.md) |
+| Rate limiting | PostgreSQL fixed windows (`Throttle`): attendance, OTP request and verify, certificate generation, public verification, registration (per IP and per email per event) and guest cancelling. Better Auth limits its own endpoints (database storage) |
 | Input | Zod and explicit validation at every boundary. Parameterised queries via Prisma (raw SQL uses tagged templates) |
 | Uploads | Extension, declared MIME, magic bytes, size and dimensions checked. Images are only embedded, never executed. Template images are served with `nosniff` |
 | Privacy | Public verification returns name, event, type, date and certificate ID only. Never email, phone or internal IDs |

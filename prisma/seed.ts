@@ -74,6 +74,13 @@ async function main() {
       ? summit.days
       : await prisma.eventDay.findMany({ where: { eventId: summit.id }, orderBy: { dayNumber: "asc" } });
 
+    // Every event has at least one ticket type; seeded guests are GOING on it (the default status).
+    const ticketFor = async (eventId: string) =>
+      (await prisma.ticketType.findFirst({ where: { eventId }, orderBy: { position: "asc" } })) ??
+      (await prisma.ticketType.create({ data: { eventId, name: "Standard", position: 0 } }));
+    const eventTicket = await ticketFor(event.id);
+    const summitTicket = await ticketFor(summit.id);
+
     const people = [
       { name: "Ali Khan", email: "ali.khan@example.com", organization: "Zeppelin Labs" },
       { name: "Sara Ahmed", email: "sara.ahmed@example.com", organization: "Zeppelin Labs" },
@@ -84,7 +91,7 @@ async function main() {
       await prisma.registration.upsert({
         where: { eventId_participantId: { eventId: event.id, participantId: participant.id } },
         update: {},
-        create: { eventId: event.id, participantId: participant.id, registrationId: `REG-${1001 + i}` },
+        create: { eventId: event.id, participantId: participant.id, registrationId: `REG-${1001 + i}`, ticketTypeId: eventTicket.id },
       });
       const present = async (eventId: string, dayId: string) =>
         prisma.attendance.upsert({
@@ -98,7 +105,7 @@ async function main() {
       await prisma.registration.upsert({
         where: { eventId_participantId: { eventId: summit.id, participantId: participant.id } },
         update: {},
-        create: { eventId: summit.id, participantId: participant.id, registrationId: `SMT-${1001 + i}` },
+        create: { eventId: summit.id, participantId: participant.id, registrationId: `SMT-${1001 + i}`, ticketTypeId: summitTicket.id },
       });
       // Summit: Ali attends all three days, Sara the first two, Muhammad none.
       const summitDaysAttended = [3, 2, 0][i] ?? 0;

@@ -17,6 +17,9 @@ export const RATE_LIMITS = {
   certificateGenerate: { name: "certificate-generate", limit: 10, windowSeconds: 600 },
   verify: { name: "verify", limit: 60, windowSeconds: 60 },
   login: { name: "login", limit: 10, windowSeconds: 600 },
+  registration: { name: "registration", limit: 10, windowSeconds: 600 },
+  registrationEmail: { name: "registration-email", limit: 5, windowSeconds: 600 },
+  registrationCancel: { name: "registration-cancel", limit: 10, windowSeconds: 600 },
 } satisfies Record<string, RateLimitRule>;
 
 /**

@@ -5,6 +5,7 @@ import type { Actor } from "@/lib/auth/access";
 import { PUBLIC_EVENT_STATUSES } from "@/lib/public-pages";
 import { deriveOrganizerSlug, organizerProfileSchema } from "@/lib/validation/organizer";
 import { writeAudit } from "./audit.service";
+import { getPublicRegistration } from "./registration.service";
 import { Prisma } from "@/generated/prisma/client";
 
 const isUnique = (e: unknown, field?: string) =>
@@ -171,6 +172,8 @@ export async function getPublicEvent(eventSlug: string) {
       certificatesAvailable: dayCertificates || completionCertificate,
       dayCertificates,
       completionCertificate,
+      // Registration state, visible tickets and the form. Its own explicit field list (no counts or guests).
+      registration: await getPublicRegistration(publicEvent.id),
     },
     organizer: owner.organizerProfile,
   };

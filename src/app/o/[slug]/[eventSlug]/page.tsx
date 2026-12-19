@@ -9,6 +9,9 @@ import { scheduleRangeText } from "@/lib/events/schedule";
 import { eventPublicPath, organizerPath } from "@/lib/qr";
 import { publicEventPhase } from "@/lib/public-pages";
 import { getPublicEvent } from "@/server/services/organizer-profile.service";
+import { getGuestRegistration } from "@/server/services/registration.service";
+import { getCurrentParticipant } from "@/lib/auth/participant-session";
+import { RegistrationCard } from "@/features/registration/registration-card";
 
 type Props = { params: Promise<{ slug: string; eventSlug: string }> };
 
@@ -32,6 +35,10 @@ export default async function EventPublicPage({ params }: Props) {
 
   const phase = publicEventPhase(event);
   const multi = event.totalDays > 1;
+  // A participant signed in to the certificate portal sees their own status instead of the Register button.
+  const participant = await getCurrentParticipant();
+  const mine = participant ? await getGuestRegistration(participant.id, event.id) : null;
+  const guest = mine ? { status: mine.status, notGoingReason: mine.notGoingReason, registrationId: mine.registrationId, ticketName: event.registration.showTicketNames ? mine.ticketType.name : null } : null;
   const time = event.startTime ? `${event.startTime}${event.endTime ? ` – ${event.endTime}` : ""}` : null;
 
   return (
@@ -83,6 +90,8 @@ export default async function EventPublicPage({ params }: Props) {
         {event.description && <p className="mt-5 text-base whitespace-pre-line">{event.description}</p>}
       </Card>
 
+      <RegistrationCard eventSlug={event.slug} eventName={event.name} registration={event.registration} guest={guest} />
+
       {multi && (
         <section aria-labelledby="schedule-heading" className="mt-8">
           <h2 id="schedule-heading" className="mb-3 text-lg font-semibold">Schedule</h2>
@@ -115,7 +124,7 @@ export default async function EventPublicPage({ params }: Props) {
         ) : (
           <Notice>Check-in opens at the event. The organizer shares a QR code and link on site.</Notice>
         )}
-        <p className="text-sm text-muted">Only people registered for this event can check in.</p>
+        <p className="text-sm text-muted">Only registered guests whose place is confirmed can check in.</p>
       </section>
 
       {event.certificatesAvailable && (

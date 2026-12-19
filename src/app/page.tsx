@@ -29,11 +29,11 @@ import { getSiteState } from "@/components/site/site-state";
 export const metadata = {
   title: "Aitbaar | Participation you can trust",
   description:
-    "Aitbaar is the platform for events that need proof of attendance: import registrations, record check-ins with a link or QR code, let attendees generate their own certificates, and verify any certificate publicly.",
+    "Aitbaar is the platform for events that need proof of attendance: take registrations or import them, record check-ins with a link or QR code, let attendees generate their own certificates, and verify any certificate publicly.",
 };
 
 const PIPELINE: { icon: LucideIcon; title: string; text: string }[] = [
-  { icon: UserPlus, title: "Registered", text: "Your registration list, imported from a CSV." },
+  { icon: UserPlus, title: "Registered", text: "Guests register on your event page, or you import a CSV." },
   { icon: QrCode, title: "Attended", text: "Check-in with a unique link or QR code." },
   { icon: ClipboardCheck, title: "Eligible", text: "The server confirms registration and attendance." },
   { icon: FileBadge2, title: "Certificate", text: "Attendees generate their own PDF." },
@@ -41,7 +41,7 @@ const PIPELINE: { icon: LucideIcon; title: string; text: string }[] = [
 ];
 
 const ORGANIZER_STEPS = [
-  "Create an event and import the registered participants from a CSV.",
+  "Create an event, then open registration on its public page or import your guest list from a CSV.",
   "Design a certificate: upload a background and place the participant name visually.",
   "Open attendance and share the check-in link or QR code. Close it when the event ends.",
   "Review who attended, correct exceptions by hand, and revoke a certificate if you must.",
@@ -62,7 +62,7 @@ const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
   {
     icon: QrCode,
     title: "Link and QR check-in",
-    text: "Each event has its own random link. Only participants registered for that exact event can mark themselves present, once.",
+    text: "Each event has its own random link. Only guests confirmed for that exact event can mark themselves present, once.",
   },
   {
     icon: ImageIcon,
@@ -143,7 +143,7 @@ export default async function Home() {
                 Participation you can trust.
               </h1>
               <p className="mt-5 max-w-xl text-lg text-muted">
-                Aitbaar is an event platform for proof of attendance. Organizers import their registrations, record who
+                Aitbaar is an event platform for proof of attendance. Organizers take or import registrations, record who
                 actually showed up, and attendees generate certificates that anyone can verify online.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
@@ -387,8 +387,8 @@ export default async function Home() {
                 </h2>
                 <p className="mt-2 text-muted">
                   {state.user
-                    ? "Open your dashboard to create an event, import your registrations and open check-in."
-                    : "Create an organizer account, import your registrations and open check-in."}
+                    ? "Open your dashboard to create an event, take registrations and open check-in."
+                    : "Create an organizer account, take registrations and open check-in."}
                 </p>
               </div>
               <div className="flex flex-wrap gap-3">

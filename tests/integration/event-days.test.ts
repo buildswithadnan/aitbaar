@@ -4,6 +4,7 @@ import { AppError } from "@/lib/errors";
 import type { Actor } from "@/lib/auth/access";
 import { createEvent, getEvent, transitionEvent, updateEvent } from "@/server/services/event.service";
 import { formatDateOnly } from "@/lib/events/schedule";
+import { defaultTicketTypeId } from "@/server/repositories/ticket.repository";
 
 const run = `ed${Date.now().toString(36)}`;
 const userIds: string[] = [];
@@ -34,7 +35,8 @@ const daysOf = async (eventId: string) => db.eventDay.findMany({ where: { eventI
 async function attend(eventId: string, dayId: string, tag: string) {
   const p = await db.participant.create({ data: { name: `P ${tag}`, email: `${tag}.${run}@aitbaar-test.example` } });
   participantIds.push(p.id);
-  await db.registration.create({ data: { eventId, participantId: p.id, registrationId: `R-${tag}-${run}` } });
+  const ticketTypeId = await defaultTicketTypeId(eventId);
+  await db.registration.create({ data: { eventId, participantId: p.id, registrationId: `R-${tag}-${run}`, ticketTypeId } });
   await db.attendance.create({ data: { eventId, dayId, participantId: p.id } });
   return p;
 }

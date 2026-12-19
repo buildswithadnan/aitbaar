@@ -71,7 +71,7 @@ export default async function AttendancePage({
       />
 
       <div className={`grid grid-cols-2 gap-3 ${multi ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
-        <StatCard label="Registered" value={att.stats.registered} />
+        <StatCard label="Going" value={att.stats.registered} />
         <StatCard
           label={chosen && multi ? `Present on day ${chosen.dayNumber}` : "Present"}
           value={chosen && multi ? att.stats.perDay.find((d) => d.dayId === chosen.id)?.present ?? 0 : att.stats.present}

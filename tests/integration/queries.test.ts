@@ -91,11 +91,12 @@ afterAll(async () => {
 
 describe("participant listing, filtering and export", () => {
   it("lists, searches and paginates registrations", async () => {
-    const all = await listParticipants(host, eventId);
+    const all = await listParticipants(host, eventId, { sort: "name" });
     expect(all.total).toBe(4);
     expect(all.items.map((i) => i.participant.name)).toEqual(["=cmd|calc", "Ali Khan", "Sara Ahmed", "Zainab Noor"]);
+    expect(all.counts).toMatchObject({ going: 4, pending: 0, waitlist: 0, not_going: 0 });
 
-    expect((await listParticipants(host, eventId, { q: "alpha" })).items.map((i) => i.participant.name)).toEqual(["Ali Khan", "Zainab Noor"]);
+    expect((await listParticipants(host, eventId, { q: "alpha", sort: "name" })).items.map((i) => i.participant.name)).toEqual(["Ali Khan", "Zainab Noor"]);
     expect((await listParticipants(host, eventId, { q: email("sara").toUpperCase() })).total).toBe(1);
     expect((await listParticipants(host, eventId, { q: "A2" })).items[0].participant.name).toBe("Sara Ahmed");
 
@@ -119,7 +120,9 @@ describe("participant listing, filtering and export", () => {
   it("exports CSV with attendance and neutralises spreadsheet formulas", async () => {
     const csv = await exportParticipantsCsv(host, eventId);
     const lines = csv.split(/\r?\n/);
-    expect(lines[0]).toBe("registration_id,name,email,phone,organization,role,attendance,checked_in_at");
+    expect(lines[0]).toBe(
+      "registration_id,name,email,phone,organization,role,ticket_type,status,not_going_reason,source,registered_at,checked_in,attendance,checked_in_at",
+    );
     expect(csv).toContain("'=cmd|calc");
     expect(csv).toContain("'+Danger");
     expect(lines.find((l) => l.includes(email("ali")))).toContain("PRESENT");

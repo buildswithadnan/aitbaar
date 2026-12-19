@@ -70,6 +70,43 @@ enum AuditAction {
   ORGANIZER_PROFILE_UPDATED
   ORGANIZER_SUSPENDED
   ORGANIZER_REACTIVATED
+  REGISTRATION_SUBMITTED
+  REGISTRATION_STATUS_CHANGED
+  REGISTRATION_CANCELLED
+  REGISTRATION_SETTINGS_UPDATED
+  TICKET_TYPE_UPDATED
+}
+
+/// Guest status, as in Luma. Only GOING guests can check in, get certificates or count as registered.
+enum RegistrationStatus {
+  GOING
+  PENDING
+  WAITLIST
+  NOT_GOING
+}
+
+/// Why a guest is NOT_GOING.
+enum NotGoingReason {
+  DECLINED
+  CANCELLED
+}
+
+enum RegistrationSource {
+  IMPORT
+  FORM
+}
+
+enum QuestionType {
+  SHORT_TEXT
+  LONG_TEXT
+  SINGLE_CHOICE
+  MULTI_CHOICE
+  CHECKBOX
+  TERMS
+  WEBSITE
+  SOCIAL
+  NUMBER
+  DATE
 }
 
 // ───────────── Better Auth tables ─────────────
@@ -184,6 +221,16 @@ model Event {
   completionMinDays     Int?
   /// Short code used in public certificate IDs, e.g. "HKD".
   certificateCode       String
+  /// Public registration form (Luma-style). Off by default; CSV import works either way.
+  registrationEnabled   Boolean         @default(false)
+  /// Maximum GOING guests for the whole event. Null = unlimited.
+  registrationCapacity  Int?
+  /// When the event is full (or every visible ticket is sold out), new registrations join the waitlist.
+  waitlistEnabled       Boolean         @default(false)
+  /// Guests may cancel their own registration from the certificate portal until they check in.
+  allowGuestCancel      Boolean         @default(true)
+  /// { phone, organization, role }: each "REQUIRED" | "OPTIONAL" | "HIDDEN". Null = all optional.
+  registrationFields    Json?
   createdById           String
   createdAt             DateTime        @default(now())
   updatedAt             DateTime        @updatedAt
@@ -192,6 +239,8 @@ model Event {
   certificateTemplate CertificateTemplate? @relation("DayCertificateTemplate", fields: [certificateTemplateId], references: [id], onDelete: SetNull)
   completionTemplate  CertificateTemplate? @relation("CompletionCertificateTemplate", fields: [completionTemplateId], references: [id], onDelete: SetNull)
   days                EventDay[]
+  ticketTypes         TicketType[]
+  questions           RegistrationQuestion[]
   registrations       Registration[]
   attendances         Attendance[]
   certificates        Certificate[]
@@ -248,16 +297,70 @@ model Registration {
   participantId  String
   /// Organiser-facing registration reference (from CSV or generated).
   registrationId String
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  ticketTypeId   String
+  status         RegistrationStatus @default(GOING)
+  notGoingReason NotGoingReason?
+  source         RegistrationSource @default(IMPORT)
+  /// Form answers: [{ questionId, label, type, value }]. The label is a snapshot, so answers stay readable after a question is deleted.
+  answers        Json?
+  decidedAt      DateTime?
+  decidedById    String?
+  cancelledAt    DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
 
   event       Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
   participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  /// NoAction (checked at end of statement) rather than Restrict: deleting an event cascades to both its
+  /// registrations and its ticket types, while deleting a ticket that still has registrations is refused.
+  ticketType  TicketType  @relation(fields: [ticketTypeId], references: [id], onDelete: NoAction)
 
   @@unique([eventId, participantId])
   @@unique([eventId, registrationId])
   @@index([eventId])
   @@index([participantId])
+  @@index([eventId, status])
+  @@index([ticketTypeId])
+}
+
+/// A way to register for an event (Luma "ticket type"). Free in this version; see docs/future/payments.md.
+model TicketType {
+  id              String    @id @default(cuid())
+  eventId         String
+  position        Int       @default(0)
+  name            String
+  description     String?
+  /// Maximum GOING guests on this ticket. Null = unlimited (the event capacity still applies).
+  capacity        Int?
+  salesStartAt    DateTime?
+  salesEndAt      DateTime?
+  requireApproval Boolean   @default(false)
+  hiddenAt        DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  event         Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  registrations Registration[]
+
+  @@index([eventId])
+}
+
+/// A custom question on the registration form. `config` is validated per type (src/lib/registration/questions.ts).
+model RegistrationQuestion {
+  id        String       @id @default(cuid())
+  eventId   String
+  position  Int          @default(0)
+  type      QuestionType
+  label     String
+  helpText  String?
+  required  Boolean      @default(false)
+  config    Json
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId])
 }
 
 /// One check-in for one participant on one day.

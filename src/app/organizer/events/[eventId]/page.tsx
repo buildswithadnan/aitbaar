@@ -1,7 +1,7 @@
 import { requirePageEventAccess } from "@/lib/auth/authorization";
 import { getEventWithStats } from "@/server/services/event.service";
 import { ensureOrganizerProfile } from "@/server/services/organizer-profile.service";
-import { Badge, Card, formatDate, StatCard } from "@/components/ui";
+import { Badge, ButtonLink, Card, formatDate, StatCard } from "@/components/ui";
 import { scheduleRangeText } from "@/lib/events/schedule";
 import { EventStatusBadge } from "@/features/events/status-badge";
 import { EventStatusControls } from "@/features/events/status-controls";
@@ -32,7 +32,15 @@ export default async function EventOverviewPage({ params }: { params: Promise<{ 
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Registered" value={stats.registered} />
+        <StatCard
+          label="Going"
+          value={stats.registered}
+          hint={
+            stats.pending || stats.waitlist
+              ? [stats.pending ? `${stats.pending} pending` : "", stats.waitlist ? `${stats.waitlist} on waitlist` : ""].filter(Boolean).join(" · ")
+              : undefined
+          }
+        />
         <StatCard
           label="Present"
           value={stats.present}
@@ -49,6 +57,15 @@ export default async function EventOverviewPage({ params }: { params: Promise<{ 
           hint={multi ? `${stats.dayCertificates} day, ${stats.completionCertificates} completion` : undefined}
         />
       </div>
+
+      {stats.pending > 0 && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <p className="text-sm">
+            <span className="font-semibold">{stats.pending} registration{stats.pending === 1 ? "" : "s"}</span> waiting for your approval.
+          </p>
+          <ButtonLink variant="secondary" href={`/organizer/events/${eventId}/participants?tab=pending`}>Review pending</ButtonLink>
+        </Card>
+      )}
 
       {multi && (
         <Card className="p-5">
