@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Button, Field, Input, Textarea } from "@/components/ui";
-import { FormMessage } from "@/components/client";
+import { FormMessage, submitKeepingValues } from "@/components/client";
 import { updateProfileAction } from "./actions";
 
 interface Props {
@@ -15,7 +15,7 @@ export function ProfileForm({ initial, origin }: Props) {
   const [state, action, pending] = useActionState(updateProfileAction, null);
   const [slug, setSlug] = useState(initial.slug);
   return (
-    <form action={action} className="max-w-2xl space-y-5">
+    <form onSubmit={submitKeepingValues(action)} className="max-w-2xl space-y-5">
       <FormMessage state={state} />
       <Field label="Organization or organizer name" htmlFor="displayName" hint="Shown at the top of your public page and on your events.">
         <Input id="displayName" name="displayName" defaultValue={initial.displayName} required minLength={2} maxLength={80} />
@@ -30,6 +30,7 @@ export function ProfileForm({ initial, origin }: Props) {
           <input
             id="slug"
             name="slug"
+            aria-describedby="slug-hint"
             value={slug}
             onChange={(e) => setSlug(e.target.value.toLowerCase())}
             required

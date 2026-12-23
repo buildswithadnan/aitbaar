@@ -140,7 +140,13 @@ function QuestionForm({ eventId, question, onDone }: { eventId: string; question
           <div role="radiogroup" aria-label="Terms content" className="flex gap-4 text-sm">
             {(["TEXT", "LINK"] as const).map((c) => (
               <label key={c} className="flex items-center gap-2">
-                <input type="radio" checked={d.content === c} onChange={() => set("content", c)} className="size-4 accent-brand" />
+                <input
+                  type="radio"
+                  name={`q-terms-content-${id}`}
+                  checked={d.content === c}
+                  onChange={() => set("content", c)}
+                  className="size-4 accent-brand"
+                />
                 {c === "TEXT" ? "Write the terms" : "Link to the terms"}
               </label>
             ))}

@@ -4,7 +4,7 @@ import { getAttendance, type AttendanceFilter } from "@/server/services/attendan
 import { getEvent } from "@/server/services/event.service";
 import { formatShortDate } from "@/lib/events/schedule";
 import {
-  Badge, Button, ButtonLink, EmptyState, formatDateTime, Input, Pagination, Select, StatCard, TableWrap, td, th,
+  Badge, Button, ButtonLink, EmptyState, formatDateTime, Input, Notice, Pagination, Select, StatCard, TableWrap, td, th,
 } from "@/components/ui";
 import { AutoRefresh, DayCellToggle, ManualToggle } from "@/features/attendance/controls";
 import { CheckInLinks } from "@/features/attendance/check-in-links";
@@ -45,15 +45,9 @@ export default async function AttendancePage({
     <div className="space-y-8">
       <AutoRefresh enabled={anyOpen} />
       {!canOpen && !anyOpen && event.status === "DRAFT" && (
-        <p className="rounded-md border border-amber-200 bg-warn-soft px-3 py-2.5 text-sm text-warn" role="status">
-          Publish the event from the Overview tab before opening check-in.
-        </p>
+        <Notice tone="warn">Publish the event from the Overview tab before opening check-in.</Notice>
       )}
-      {event.status === "COMPLETED" && (
-        <p className="rounded-md border border-line bg-surface px-3 py-2.5 text-sm" role="status">
-          This event is completed, so check-in cannot be reopened.
-        </p>
-      )}
+      {event.status === "COMPLETED" && <Notice>This event is completed, so check-in cannot be reopened.</Notice>}
 
       <CheckInLinks
         eventId={eventId}
@@ -111,7 +105,12 @@ export default async function AttendancePage({
                 >
                   Day {d.dayNumber}
                   <span className={`text-xs ${active ? "text-white" : "text-muted"}`}>{formatShortDate(d.date)} · {count}</span>
-                  {d.attendanceStatus === "OPEN" && <span className="size-2 rounded-full bg-ok" title="Check-in open" aria-label="Check-in open" />}
+                  {d.attendanceStatus === "OPEN" && (
+                    <>
+                      <span aria-hidden className={`size-2 rounded-full ${active ? "bg-white" : "bg-ok"}`} />
+                      <span className="sr-only">(check-in open)</span>
+                    </>
+                  )}
                 </Link>
               );
             })}
@@ -135,7 +134,21 @@ export default async function AttendancePage({
         </form>
 
         {att.items.length === 0 ? (
-          <EmptyState title="No participants to show" description="Import registered participants on the Participants tab." />
+          sp.q || filter !== "all" ? (
+            <EmptyState
+              title="No participants match your search or filter"
+              action={
+                <ButtonLink variant="secondary" href={`/organizer/events/${eventId}/attendance${qs({ q: undefined, filter: undefined, page: undefined })}`}>
+                  Clear search and filter
+                </ButtonLink>
+              }
+            />
+          ) : (
+            <EmptyState
+              title="No participants to show"
+              description="Only guests who are going appear here. Add them on the Participants tab by import or registration."
+            />
+          )
         ) : multi && !chosen ? (
           // All days: one column per day. Each cell can be corrected by hand.
           <TableWrap>

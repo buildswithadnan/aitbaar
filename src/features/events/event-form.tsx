@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { Button, Field, Input, Textarea } from "@/components/ui";
-import { FormMessage } from "@/components/client";
+import { FormMessage, submitKeepingValues } from "@/components/client";
 import type { FormState } from "@/features/form-state";
 import { ScheduleEditor, type ScheduleRow } from "./schedule-editor";
 
@@ -31,7 +31,7 @@ export function EventForm({
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   return (
-    <form action={formAction} className="max-w-2xl space-y-5">
+    <form onSubmit={submitKeepingValues(formAction)} className="max-w-2xl space-y-5">
       <FormMessage state={state} />
       <Field label="Event name" htmlFor="name">
         <Input id="name" name="name" defaultValue={initial?.name} required maxLength={150} />

@@ -16,7 +16,7 @@ export function PublicShell({
   return (
     <div className="flex min-h-screen flex-col bg-surface">
       <SiteHeader variant={header} />
-      <main className={`mx-auto w-full flex-1 px-4 py-8 sm:py-12 ${width}`}>{children}</main>
+      <main id="main-content" className={`mx-auto w-full flex-1 px-4 py-8 sm:py-12 ${width}`}>{children}</main>
       <SiteFooter variant={footer} />
     </div>
   );

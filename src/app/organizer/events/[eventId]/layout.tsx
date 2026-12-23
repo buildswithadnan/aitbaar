@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExternalLink, QrCode } from "lucide-react";
 import { requirePageEventAccess } from "@/lib/auth/authorization";
@@ -6,7 +5,7 @@ import { getEvent } from "@/server/services/event.service";
 import { ensureOrganizerProfile } from "@/server/services/organizer-profile.service";
 import { eventPublicPath } from "@/lib/qr";
 import { PUBLIC_EVENT_STATUSES } from "@/lib/public-pages";
-import { ButtonLink, formatDate } from "@/components/ui";
+import { BackLink, ButtonLink, formatDate } from "@/components/ui";
 import { EventStatusBadge } from "@/features/events/status-badge";
 import { EventTabs } from "@/features/events/tabs";
 
@@ -26,10 +25,8 @@ export default async function EventLayout({
   return (
     <>
       <div className="mb-4">
-        <Link href="/organizer/events" className="text-sm text-muted underline">
-          All events
-        </Link>
-        <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
+        <BackLink href="/organizer/events">All events</BackLink>
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-2xl font-semibold tracking-tight">{event.name}</h1>

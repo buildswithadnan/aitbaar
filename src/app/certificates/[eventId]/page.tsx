@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PublicShell } from "@/components/public-shell";
-import { Card, Notice } from "@/components/ui";
+import { BackLink, Card, Notice } from "@/components/ui";
 import { getCurrentParticipant } from "@/lib/auth/participant-session";
 import { getEligibleEvents } from "@/server/services/certificate.service";
 import { EventCertificateCard } from "@/features/certificates/event-certificate-card";
@@ -27,9 +27,7 @@ export default async function EventCertificatePage({ params }: { params: Promise
   const item = (await getEligibleEvents(participant.id)).find((e) => e.eventId === eventId);
   return (
     <PublicShell width="max-w-2xl">
-      <Link href="/certificates" className="mb-4 inline-block text-sm text-muted underline">
-        All events
-      </Link>
+      <BackLink href="/certificates">All events</BackLink>
       {item ? (
         <EventCertificateCard item={item} detailed />
       ) : (

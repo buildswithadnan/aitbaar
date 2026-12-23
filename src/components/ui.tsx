@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { cloneElement, isValidElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -26,13 +26,19 @@ export function Button({
 export function ButtonLink({
   variant = "primary",
   className,
+  children,
   ...props
 }: ComponentProps<typeof Link> & { variant?: Variant }) {
-  return <Link className={cx(buttonBase, buttonVariants[variant], className)} {...props} />;
+  return (
+    <Link className={cx(buttonBase, buttonVariants[variant], className)} {...props}>
+      {children}
+      {props.target === "_blank" && <NewTabHint />}
+    </Link>
+  );
 }
 
 const inputClass =
-  "block w-full min-h-10 rounded-md border border-line bg-white px-3 text-sm text-ink placeholder:text-gray-500 disabled:bg-surface";
+  "block w-full min-h-10 rounded-md border border-line bg-white px-3 text-sm text-ink placeholder:text-gray-500 disabled:bg-surface aria-[invalid=true]:border-bad";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cx(inputClass, className)} {...props} />;
@@ -59,15 +65,36 @@ export function Field({
   error?: string;
   children: ReactNode;
 }) {
+  const hintId = `${htmlFor}-hint`;
+  const errorId = `${htmlFor}-error`;
+  const describedBy = error ? errorId : hint ? hintId : undefined;
+  // Tie the hint or error to the control so screen readers announce it with the field. Only the direct
+  // child whose id matches `htmlFor` is touched; wrapped controls (for example an input inside a prefix
+  // box) wire `aria-describedby` themselves.
+  type ControlProps = { id?: string; "aria-describedby"?: string; "aria-invalid"?: boolean | "true" | "false" };
+  let control = children;
+  if (describedBy && isValidElement(children)) {
+    const el = children as ReactElement<ControlProps>;
+    if (el.props.id === htmlFor) {
+      control = cloneElement(el, {
+        "aria-describedby": [el.props["aria-describedby"], describedBy].filter(Boolean).join(" "),
+        ...(error ? { "aria-invalid": true } : {}),
+      });
+    }
+  }
   return (
     <div className="space-y-1.5">
       <label htmlFor={htmlFor} className="block text-sm font-medium text-ink">
         {label}
       </label>
-      {children}
-      {hint && !error && <p className="text-xs text-muted">{hint}</p>}
+      {control}
+      {hint && !error && (
+        <p id={hintId} className="text-xs text-muted">
+          {hint}
+        </p>
+      )}
       {error && (
-        <p role="alert" className="text-xs font-medium text-bad">
+        <p id={errorId} role="alert" className="text-xs font-medium text-bad">
           {error}
         </p>
       )}
@@ -98,6 +125,11 @@ export function Badge({ tone = "neutral", children }: { tone?: keyof typeof badg
 
 export function Card({ className, ...props }: ComponentProps<"section">) {
   return <section className={cx("rounded-lg border border-line bg-white", className)} {...props} />;
+}
+
+/** Screen-reader note for links that open in a new tab (WCAG 3.2.5). Place it inside the link. */
+export function NewTabHint() {
+  return <span className="sr-only"> (opens in a new tab)</span>;
 }
 
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {

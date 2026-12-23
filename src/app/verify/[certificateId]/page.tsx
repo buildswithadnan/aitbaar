@@ -37,6 +37,9 @@ export default async function VerifyPage({ params }: { params: Promise<{ certifi
           <h1 className="text-xl font-semibold">Too many requests</h1>
           <p className="mt-2 text-sm text-muted">Please wait a minute and try again.</p>
         </Card>
+        <Link href="/verify" className="mt-4 block text-center text-sm font-medium text-brand underline">
+          Back to certificate verification
+        </Link>
       </PublicShell>
     );
   }
@@ -50,6 +53,9 @@ export default async function VerifyPage({ params }: { params: Promise<{ certifi
           <h1 className="text-2xl font-semibold text-bad">Certificate not found</h1>
           <p className="mt-2 text-sm text-muted">
             We could not find a certificate with this ID. Check the ID and try again.
+          </p>
+          <p className="mt-3 text-sm">
+            ID searched: <span className="font-mono break-all">{certificateId}</span>
           </p>
         </Card>
         <Link href="/verify" className="mt-4 block text-center text-sm font-medium text-brand underline">

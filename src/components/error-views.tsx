@@ -8,7 +8,7 @@ export function ErrorView({ reset, homeHref, homeLabel }: { reset: () => void; h
   return (
     <div className="mx-auto max-w-md rounded-lg border border-line bg-white p-6 text-center">
       <h1 className="text-xl font-semibold">Something went wrong</h1>
-      <p className="mt-2 text-sm text-muted">Something went wrong. Please try again.</p>
+      <p className="mt-2 text-sm text-muted">This page could not be loaded. Try again, or go back and start over.</p>
       <div className="mt-5 flex flex-wrap justify-center gap-3">
         <Button onClick={reset}>Try again</Button>
         <ButtonLink variant="secondary" href={homeHref}>{homeLabel}</ButtonLink>

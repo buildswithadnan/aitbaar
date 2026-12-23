@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { CalendarDays, Clock, MapPin, ScanSearch } from "lucide-react";
 import { PublicShell } from "@/components/public-shell";
 import { PhaseBadge } from "@/components/public-event-card";
-import { Badge, ButtonLink, Card, formatDate, Notice } from "@/components/ui";
+import { BackLink, Badge, ButtonLink, Card, formatDate, Notice } from "@/components/ui";
 import { scheduleRangeText } from "@/lib/events/schedule";
 import { eventPublicPath, organizerPath } from "@/lib/qr";
 import { publicEventPhase } from "@/lib/public-pages";
@@ -43,9 +43,7 @@ export default async function EventPublicPage({ params }: Props) {
 
   return (
     <PublicShell width="max-w-3xl">
-      <Link href={organizerPath(organizer.slug)} className="mb-4 inline-block text-sm text-muted underline">
-        All events by {organizer.displayName}
-      </Link>
+      <BackLink href={organizerPath(organizer.slug)}>All events by {organizer.displayName}</BackLink>
 
       <Card className="p-5 sm:p-6">
         <PhaseBadge event={event} />

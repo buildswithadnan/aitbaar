@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { Badge, Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
-import { FormMessage } from "@/components/client";
+import { FormMessage, submitKeepingValues } from "@/components/client";
 import type { FormState } from "@/features/form-state";
 import { resolveFontSize } from "@/lib/certificates/fit";
 import {
@@ -194,6 +194,29 @@ export function TemplateEditor({ action, mode, initial }: Props) {
     dragRef.current = null;
   }
 
+  // Keyboard alternative to dragging: arrow keys move the focused box 1 px (10 px with Shift).
+  function onStageKey(e: ReactKeyboardEvent, id: string) {
+    if (!config || !dims) return;
+    const step = e.shiftKey ? 10 : 1;
+    const moves: Record<string, [number, number] | undefined> = {
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
+    };
+    const delta = moves[e.key];
+    if (!delta) return;
+    e.preventDefault();
+    const [dx, dy] = delta;
+    if (id === QR_ID) {
+      const q = config.qr;
+      setConfig({ ...config, qr: { ...q, x: clamp(q.x + dx, 0, dims.width - q.size), y: clamp(q.y + dy, 0, dims.height - q.size) } });
+      return;
+    }
+    const f = config.fields.find((x) => x.id === id);
+    if (f) updateField(id, { x: clamp(f.x + dx, 0, dims.width - f.width), y: clamp(f.y + dy, 0, dims.height - f.height) });
+  }
+
   // ───────── Text measurement for live auto-fit preview ─────────
   const measureCtx = useMemo(() => (typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d")), []);
 
@@ -238,7 +261,8 @@ export function TemplateEditor({ action, mode, initial }: Props) {
   const num = (v: string, fallback: number) => (Number.isFinite(Number(v)) && v !== "" ? Number(v) : fallback);
 
   return (
-    <form action={formAction} className={`${EDITOR_FONT_CLASSES} space-y-6`} data-fonts={fontsReady}>
+    // Kept values matter here: a reset would clear the chosen background file while its preview stays on screen.
+    <form onSubmit={submitKeepingValues(formAction)} className={`${EDITOR_FONT_CLASSES} space-y-6`} data-fonts={fontsReady}>
       <FormMessage state={state} />
       <div className="grid gap-5 lg:grid-cols-2">
         <Field label="Template name" htmlFor="name">
@@ -278,6 +302,7 @@ export function TemplateEditor({ action, mode, initial }: Props) {
                   key={n}
                   type="button"
                   variant={previewName === n && !customName ? "primary" : "secondary"}
+                  aria-pressed={previewName === n && !customName}
                   className="min-h-8 px-3 text-xs"
                   onClick={() => {
                     setPreviewName(n);
@@ -317,8 +342,9 @@ export function TemplateEditor({ action, mode, initial }: Props) {
                       key={f.id}
                       role="button"
                       tabIndex={0}
-                      aria-label={`${FIELD_LABELS[f.type]} field`}
+                      aria-label={`${FIELD_LABELS[f.type]} field. Use arrow keys to move.`}
                       onPointerDown={(e) => startDrag(e, "move", f.id)}
+                      onKeyDown={(e) => onStageKey(e, f.id)}
                       onFocus={() => setSelected(f.id)}
                       className={`absolute flex cursor-move overflow-hidden ${active ? "outline-2 outline-dashed outline-brand" : "outline outline-1 outline-dashed outline-gray-400"}`}
                       style={{
@@ -358,8 +384,9 @@ export function TemplateEditor({ action, mode, initial }: Props) {
                 <div
                   role="button"
                   tabIndex={0}
-                  aria-label="Verification QR code position"
+                  aria-label="Verification QR code position. Use arrow keys to move."
                   onPointerDown={(e) => startDrag(e, "move", QR_ID)}
+                  onKeyDown={(e) => onStageKey(e, QR_ID)}
                   onFocus={() => setSelected(QR_ID)}
                   className={`absolute grid cursor-move place-items-center bg-white text-[10px] font-semibold text-ink ${selected === QR_ID ? "outline-2 outline-dashed outline-brand" : "outline outline-1 outline-dashed outline-gray-400"}`}
                   style={{ left: config.qr.x * scale, top: config.qr.y * scale, width: config.qr.size * scale, height: config.qr.size * scale }}
@@ -372,7 +399,8 @@ export function TemplateEditor({ action, mode, initial }: Props) {
               )}
             </div>
             <p className="mt-2 text-xs text-muted">
-              Image {dims.width} × {dims.height} px. Drag a field to move it and use the corner handle to resize. Long names
+              Image {dims.width} × {dims.height} px. Drag a field to move it and use the corner handle to resize, or focus a
+              field and use the arrow keys (hold Shift for bigger steps). Long names
               shrink to fit within the minimum and maximum font size.
             </p>
           </div>
@@ -384,6 +412,7 @@ export function TemplateEditor({ action, mode, initial }: Props) {
                   key={f.id}
                   type="button"
                   variant={selected === f.id ? "primary" : "secondary"}
+                  aria-pressed={selected === f.id}
                   className="min-h-8 px-3 text-xs"
                   onClick={() => setSelected(f.id)}
                 >
@@ -393,6 +422,7 @@ export function TemplateEditor({ action, mode, initial }: Props) {
               <Button
                 type="button"
                 variant={selected === QR_ID ? "primary" : "secondary"}
+                aria-pressed={selected === QR_ID}
                 className="min-h-8 px-3 text-xs"
                 onClick={() => setSelected(QR_ID)}
               >

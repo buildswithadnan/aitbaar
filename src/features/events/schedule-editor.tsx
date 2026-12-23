@@ -88,7 +88,8 @@ export function ScheduleEditor({
       <legend className="mb-1 text-sm font-medium text-ink">Schedule</legend>
       <input type="hidden" name="days" value={payload} />
 
-      <div role="radiogroup" aria-label="Number of days" className="inline-flex rounded-md border border-line p-0.5">
+      {/* Toggle buttons rather than role="radio": a radio group promises arrow-key navigation these buttons do not have. */}
+      <div role="group" aria-label="Number of days" className="inline-flex rounded-md border border-line p-0.5">
         {[
           { value: false, label: "Single day" },
           { value: true, label: "Multiple days" },
@@ -96,8 +97,7 @@ export function ScheduleEditor({
           <button
             key={o.label}
             type="button"
-            role="radio"
-            aria-checked={multi === o.value}
+            aria-pressed={multi === o.value}
             onClick={() => chooseMode(o.value)}
             className={`min-h-9 rounded px-4 text-sm font-medium ${multi === o.value ? "bg-brand text-white" : "text-ink hover:bg-surface"}`}
           >

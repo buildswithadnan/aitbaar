@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { Check, UserRound, X } from "lucide-react";
-import { Badge, Button, Notice, Select } from "@/components/ui";
+import { Badge, Button, NewTabHint, Notice, Select } from "@/components/ui";
 import { ActionButton } from "@/components/client";
 import { LocalDateTime } from "@/components/local-time";
 import { answerText, type StoredAnswer } from "@/lib/registration/answers";
@@ -142,7 +142,10 @@ export function GuestDetailButton({ eventId, guest }: { eventId: string; guest: 
                     </dt>
                     <dd className="break-words whitespace-pre-line">
                       {typeof a.value === "string" && /^https?:\/\//.test(a.value) ? (
-                        <a href={a.value} target="_blank" rel="noreferrer noopener nofollow" className="text-brand underline">{a.value}</a>
+                        <a href={a.value} target="_blank" rel="noreferrer noopener nofollow" className="text-brand underline">
+                          {a.value}
+                          <NewTabHint />
+                        </a>
                       ) : (
                         answerText(a.value)
                       )}

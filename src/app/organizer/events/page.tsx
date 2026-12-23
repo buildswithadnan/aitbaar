@@ -4,7 +4,7 @@ import { listEvents } from "@/server/services/event.service";
 import { ensureOrganizerProfile } from "@/server/services/organizer-profile.service";
 import { eventPublicPath } from "@/lib/qr";
 import { PUBLIC_EVENT_STATUSES } from "@/lib/public-pages";
-import { ButtonLink, EmptyState, formatDate, Input, PageHeader, Pagination, TableWrap, td, th, Button } from "@/components/ui";
+import { ButtonLink, EmptyState, formatDate, Input, NewTabHint, PageHeader, Pagination, TableWrap, td, th, Button } from "@/components/ui";
 import { EventStatusBadge } from "@/features/events/status-badge";
 
 export const metadata = { title: "Events" };
@@ -32,7 +32,14 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
       {events.length === 0 ? (
         <EmptyState
           title={sp.q ? "No events match your search" : "No events yet"}
-          action={!sp.q ? <ButtonLink href="/organizer/events/new">Create an event</ButtonLink> : undefined}
+          description={sp.q ? `Nothing matches “${sp.q}”. Try a different word or clear the search.` : undefined}
+          action={
+            sp.q ? (
+              <ButtonLink variant="secondary" href="/organizer/events">Clear search</ButtonLink>
+            ) : (
+              <ButtonLink href="/organizer/events/new">Create an event</ButtonLink>
+            )
+          }
         />
       ) : (
         <TableWrap>
@@ -70,6 +77,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
                     {PUBLIC_EVENT_STATUSES.includes(e.status) && (
                       <Link href={eventPublicPath(profile.slug, e.slug)} target="_blank" rel="noreferrer" className="font-medium text-brand underline">
                         Public page
+                        <NewTabHint />
                       </Link>
                     )}
                     <Link href={`/organizer/events/${e.id}/checkin`} className="font-medium text-brand underline">

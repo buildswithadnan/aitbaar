@@ -17,7 +17,7 @@ import { requirePageOrganizer } from "@/lib/auth/authorization";
 import { getDashboardSummary } from "@/server/services/event.service";
 import { ensureOrganizerProfile } from "@/server/services/organizer-profile.service";
 import { organizerUrl } from "@/lib/qr";
-import { Badge, ButtonLink, Card, EmptyState, Input, PageHeader, StatCard, TableWrap, td, th } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, Input, PageHeader, StatCard, TableWrap, td, th } from "@/components/ui";
 import { CopyButton } from "@/components/client";
 import { EventStatusBadge } from "@/features/events/status-badge";
 
@@ -189,7 +189,6 @@ export default async function OrganizerDashboard() {
         <ButtonLink variant="secondary" href="/organizer/events">Events</ButtonLink>
         <ButtonLink variant="secondary" href="/organizer/templates">Templates</ButtonLink>
         <ButtonLink variant="secondary" href="/organizer/certificates">Certificates</ButtonLink>
-        <Badge>Organizer</Badge>
       </div>
     </>
   );

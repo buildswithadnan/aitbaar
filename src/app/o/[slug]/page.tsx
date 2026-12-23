@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Globe, MapPin } from "lucide-react";
 import { PublicShell } from "@/components/public-shell";
 import { PublicEventCard } from "@/components/public-event-card";
-import { Card, EmptyState } from "@/components/ui";
+import { Card, EmptyState, NewTabHint } from "@/components/ui";
 import { getPublicOrganizer } from "@/server/services/organizer-profile.service";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -48,6 +48,7 @@ export default async function OrganizerPublicPage({ params }: Props) {
                   className="inline-flex items-center gap-1.5 font-medium text-brand underline"
                 >
                   <Globe className="size-4" aria-hidden /> {new URL(profile.website).host}
+                  <NewTabHint />
                 </a>
               )}
             </p>

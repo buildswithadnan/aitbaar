@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Button, Input } from "@/components/ui";
-import { FormMessage } from "@/components/client";
+import { FormMessage, submitKeepingValues } from "@/components/client";
 import { revokeCertificateAction } from "@/features/events/actions";
 
 export function RevokeForm({ certificateId }: { certificateId: string }) {
@@ -16,7 +16,7 @@ export function RevokeForm({ certificateId }: { certificateId: string }) {
     );
   }
   return (
-    <form action={action} className="flex flex-wrap items-center justify-end gap-2">
+    <form onSubmit={submitKeepingValues(action)} className="flex flex-wrap items-center justify-end gap-2">
       <Input name="reason" placeholder="Reason (optional)" aria-label="Revocation reason" className="min-h-8 w-44 text-xs" maxLength={500} />
       <Button type="submit" variant="danger" className="min-h-8 px-3 text-xs" disabled={pending}>
         {pending ? "Revoking…" : "Confirm revoke"}

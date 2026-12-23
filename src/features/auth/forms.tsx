@@ -25,18 +25,21 @@ function useAuthForm() {
 
 export function LoginForm() {
   const router = useRouter();
-  const next = safeNext(useSearchParams().get("next"));
+  const params = useSearchParams();
+  const next = safeNext(params.get("next"));
+  const resetDone = params.get("reset") === "1";
   const { error, setError, pending, setPending } = useAuthForm();
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    setPending(true);
     const fd = new FormData(e.currentTarget);
-    const { error } = await authClient.signIn.email({
-      email: String(fd.get("email") ?? "").trim().toLowerCase(),
-      password: String(fd.get("password") ?? ""),
-    });
+    const email = String(fd.get("email") ?? "").trim().toLowerCase();
+    const password = String(fd.get("password") ?? "");
+    // The form is noValidate, so say what is missing instead of sending an empty request.
+    if (!email || !password) return setError("Enter your email and password.");
+    setPending(true);
+    const { error } = await authClient.signIn.email({ email, password });
     setPending(false);
     if (error) {
       setError("Incorrect email or password.");
@@ -49,6 +52,7 @@ export function LoginForm() {
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
       {error && <Notice tone="bad">{error}</Notice>}
+      {!error && resetDone && <Notice tone="ok">Your password has been changed. Sign in with your new password.</Notice>}
       <Field label="Email" htmlFor="email">
         <Input id="email" name="email" type="email" autoComplete="email" required />
       </Field>
@@ -83,14 +87,14 @@ export function RegisterForm() {
     e.preventDefault();
     setError(null);
     const fd = new FormData(e.currentTarget);
+    const name = String(fd.get("name") ?? "").trim();
+    const email = String(fd.get("email") ?? "").trim().toLowerCase();
     const password = String(fd.get("password") ?? "");
+    if (!name) return setError("Enter your full name.");
+    if (!email) return setError("Enter your email address.");
     if (password.length < 10) return setError("Use a password of at least 10 characters.");
     setPending(true);
-    const { error } = await authClient.signUp.email({
-      name: String(fd.get("name") ?? "").trim(),
-      email: String(fd.get("email") ?? "").trim().toLowerCase(),
-      password,
-    });
+    const { error } = await authClient.signUp.email({ name, email, password });
     setPending(false);
     if (error) return setError(error.message ?? "Could not create the account.");
     router.replace("/dashboard");
@@ -122,12 +126,12 @@ export function ForgotPasswordForm() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    setPending(true);
+    setMessage(null);
     const fd = new FormData(e.currentTarget);
-    await authClient.requestPasswordReset({
-      email: String(fd.get("email") ?? "").trim().toLowerCase(),
-      redirectTo: "/auth/reset-password",
-    });
+    const email = String(fd.get("email") ?? "").trim().toLowerCase();
+    if (!email) return setError("Enter your email address.");
+    setPending(true);
+    await authClient.requestPasswordReset({ email, redirectTo: "/auth/reset-password" });
     setPending(false);
     // Same response whether or not the account exists.
     setMessage("If an account exists for that email, a reset link has been sent.");
@@ -163,7 +167,8 @@ export function ResetPasswordForm() {
     const { error } = await authClient.resetPassword({ newPassword: password, token });
     setPending(false);
     if (error) return setError("This reset link is invalid or has expired.");
-    router.replace("/auth/login");
+    // Tell the login page to confirm the change, otherwise the person is left wondering whether it worked.
+    router.replace("/auth/login?reset=1");
   }
 
   return (
@@ -181,17 +186,20 @@ export function ResetPasswordForm() {
 
 export function SignOutButton({ className }: { className?: string }) {
   const router = useRouter();
+  const [pending, setPending] = useState(false);
   return (
     <Button
       variant="ghost"
       className={className ?? "w-full justify-start"}
+      disabled={pending}
       onClick={async () => {
+        setPending(true);
         await authClient.signOut();
         router.replace("/auth/login");
         router.refresh();
       }}
     >
-      Sign out
+      {pending ? "Signing out…" : "Sign out"}
     </Button>
   );
 }

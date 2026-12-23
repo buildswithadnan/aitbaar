@@ -47,7 +47,7 @@ export function ShareLinks({ eventId, eventSlug, attendanceToken, organizerSlug,
               <ExternalLink className="size-4" aria-hidden /> Open
             </ButtonLink>
             <ButtonLink variant="secondary" href={`/api/events/${eventId}/qr?for=page`} download={`page-${eventSlug}.png`} prefetch={false}>
-              <Download className="size-4" aria-hidden /> QR
+              <Download className="size-4" aria-hidden /> Download QR
             </ButtonLink>
           </div>
         </section>
@@ -73,7 +73,7 @@ export function ShareLinks({ eventId, eventSlug, attendanceToken, organizerSlug,
                       <span className="flex flex-wrap gap-2">
                         <CopyButton value={url} label="Copy" />
                         <ButtonLink variant="secondary" href={`/api/events/${eventId}/qr?day=${d.id}`} download={`check-in-${eventSlug}-day-${d.dayNumber}.png`} prefetch={false}>
-                          <Download className="size-4" aria-hidden /> QR
+                          <Download className="size-4" aria-hidden /> Download QR
                         </ButtonLink>
                         <ButtonLink variant="secondary" href={`/organizer/events/${eventId}/checkin?day=${d.id}`}>
                           <Monitor className="size-4" aria-hidden /> Show
@@ -106,7 +106,7 @@ export function ShareLinks({ eventId, eventSlug, attendanceToken, organizerSlug,
                   <ExternalLink className="size-4" aria-hidden /> Open
                 </ButtonLink>
                 <ButtonLink variant="secondary" href={`/api/events/${eventId}/qr`} download={`check-in-${eventSlug}.png`} prefetch={false}>
-                  <Download className="size-4" aria-hidden /> QR
+                  <Download className="size-4" aria-hidden /> Download QR
                 </ButtonLink>
                 <ButtonLink href={`/organizer/events/${eventId}/checkin`}>
                   <Monitor className="size-4" aria-hidden /> Show on screen

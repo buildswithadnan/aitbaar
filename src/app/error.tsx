@@ -13,7 +13,7 @@ export default function RootError({ error, reset }: { error: Error & { digest?: 
           <Brand />
         </div>
       </header>
-      <main className="flex-1 px-4 py-12">
+      <main id="main-content" className="flex-1 px-4 py-12">
         <ErrorView reset={reset} homeHref="/" homeLabel="Go to home" />
       </main>
       <footer className="border-t border-line bg-white py-4 text-center text-xs text-muted">

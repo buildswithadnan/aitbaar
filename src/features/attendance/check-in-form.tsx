@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { Button, Field, Input, Notice } from "@/components/ui";
+import { submitKeepingValues } from "@/components/client";
 import { markAttendanceAction } from "@/features/certificates/actions";
 
 export function CheckInForm({ token }: { token: string }) {
@@ -29,7 +30,7 @@ export function CheckInForm({ token }: { token: string }) {
   }
 
   return (
-    <form action={action} className="space-y-4" noValidate>
+    <form onSubmit={submitKeepingValues(action)} className="space-y-4" noValidate>
       {state?.error && <Notice tone="bad">{state.error}</Notice>}
       <Field label="Enter your registered email" htmlFor="email">
         <Input

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { startTransition, useState, useTransition, type ComponentProps, type FormEvent } from "react";
+import { startTransition, useEffect, useRef, useState, useTransition, type ComponentProps, type FormEvent } from "react";
 import { Button, Notice } from "@/components/ui";
 import type { FormState } from "@/features/form-state";
 
@@ -50,18 +50,24 @@ export function ActionButton({
 }
 
 export function CopyButton({ value, label = "Copy" }: { value: string; label?: string }) {
-  const [copied, setCopied] = useState(false);
+  const [result, setResult] = useState<"copied" | "failed" | null>(null);
   return (
     <Button
       type="button"
       variant="secondary"
       onClick={async () => {
-        await navigator.clipboard.writeText(value);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1800);
+        // The clipboard API is missing on plain-http origins and can be blocked by the browser.
+        let outcome: "copied" | "failed" = "copied";
+        try {
+          await navigator.clipboard.writeText(value);
+        } catch {
+          outcome = "failed";
+        }
+        setResult(outcome);
+        setTimeout(() => setResult(null), outcome === "failed" ? 3000 : 1800);
       }}
     >
-      {copied ? "Copied" : label}
+      <span aria-live="polite">{result === "copied" ? "Copied" : result === "failed" ? "Copy failed" : label}</span>
     </Button>
   );
 }
@@ -79,8 +85,16 @@ export function submitKeepingValues(action: (fd: FormData) => void) {
 }
 
 export function FormMessage({ state }: { state: FormState | null }) {
-  if (!state) return null;
-  if (state.error) return <Notice tone="bad">{state.error}</Notice>;
-  if (state.message) return <Notice tone="ok">{state.message}</Notice>;
-  return null;
+  const ref = useRef<HTMLDivElement>(null);
+  // Messages sit at the top of the form. On long forms the submit button is far below, so bring the
+  // message into view; "nearest" leaves the page still when it is already visible.
+  useEffect(() => {
+    if (state?.error || state?.message) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [state]);
+  if (!state || (!state.error && !state.message)) return null;
+  return (
+    <div ref={ref} className="scroll-mt-4">
+      {state.error ? <Notice tone="bad">{state.error}</Notice> : <Notice tone="ok">{state.message}</Notice>}
+    </div>
+  );
 }

@@ -133,7 +133,7 @@ export default async function Home() {
     <div className="flex min-h-screen flex-col bg-white">
       <SiteHeader landing />
 
-      <main>
+      <main id="main-content">
         {/* Hero */}
         <section aria-labelledby="hero-heading" className="border-b border-line">
           <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 lg:grid-cols-[1.1fr_0.9fr] lg:py-24">
@@ -177,8 +177,9 @@ export default async function Home() {
               </p>
             </div>
 
-            <div className="rounded-lg border border-line bg-white p-5 sm:p-6" aria-label="How a certificate is earned">
-              <p className="mb-4 text-sm font-semibold">From registration to a verified certificate</p>
+            {/* aria-label on a plain div is ignored by screen readers; a labelled figure is announced. */}
+            <figure className="rounded-lg border border-line bg-white p-5 sm:p-6" aria-labelledby="pipeline-caption">
+              <figcaption id="pipeline-caption" className="mb-4 text-sm font-semibold">From registration to a verified certificate</figcaption>
               <ol className="relative space-y-1">
                 {PIPELINE.map((step, i) => (
                   <li key={step.title} className="relative flex gap-4 py-3">
@@ -195,7 +196,7 @@ export default async function Home() {
                   </li>
                 ))}
               </ol>
-            </div>
+            </figure>
           </div>
         </section>
 

@@ -40,10 +40,12 @@ export function PublicEventCard({
   };
 }) {
   return (
-    <Card className="p-4 transition-colors hover:border-brand sm:p-5">
+    // The card highlights on hover, so the whole card is the click target: the title link's ::after
+    // covers it. Screen readers still hear one link named after the event.
+    <Card className="relative p-4 transition-colors focus-within:border-brand hover:border-brand sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="text-lg font-semibold">
-          <Link href={eventPublicPath(organizerSlug, event.slug)} className="text-brand underline">
+          <Link href={eventPublicPath(organizerSlug, event.slug)} className="text-brand underline after:absolute after:inset-0 after:rounded-lg">
             {event.name}
           </Link>
         </h3>

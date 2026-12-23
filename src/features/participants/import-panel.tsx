@@ -14,16 +14,38 @@ interface Summary {
 }
 
 export function ImportPanel({ eventId }: { eventId: string }) {
+  const [open, setOpen] = useState(false);
+  // A new key remounts the form, so reopening or importing another file starts from an empty preview
+  // instead of showing the last import's result again.
+  const [round, setRound] = useState(0);
+
+  if (!open) {
+    return (
+      <div className="mb-6">
+        <Button onClick={() => setOpen(true)}>Import participants</Button>
+      </div>
+    );
+  }
+
+  return (
+    <ImportForm
+      key={round}
+      eventId={eventId}
+      onClose={() => {
+        setOpen(false);
+        setRound((n) => n + 1);
+      }}
+      onAgain={() => setRound((n) => n + 1)}
+    />
+  );
+}
+
+function ImportForm({ eventId, onClose, onAgain }: { eventId: string; onClose: () => void; onAgain: () => void }) {
   const [preview, previewAction, previewing] = useActionState(previewImportAction.bind(null, eventId), null);
   const [commit, commitAction, committing] = useActionState(commitImportAction.bind(null, eventId), null);
-  const [open, setOpen] = useState(false);
 
   const data = preview?.ok ? (preview.data as PreviewData) : null;
   const result = commit?.ok ? (commit.data as Summary) : null;
-
-  if (!open) {
-    return <Button onClick={() => setOpen(true)}>Import participants</Button>;
-  }
 
   return (
     <div className="mb-8 rounded-lg border border-line p-5">
@@ -35,13 +57,14 @@ export function ImportPanel({ eventId }: { eventId: string }) {
             <code>phone</code>, <code>organization</code>, <code>role</code>.
           </p>
         </div>
-        <Button variant="ghost" onClick={() => setOpen(false)}>Close</Button>
+        <Button variant="ghost" onClick={onClose}>Close</Button>
       </div>
 
       {result ? (
         <div className="mt-5 space-y-4">
           <Notice tone="ok">Import complete.</Notice>
           <SummaryGrid s={result} />
+          <Button variant="secondary" onClick={onAgain}>Import another file</Button>
         </div>
       ) : (
         <>

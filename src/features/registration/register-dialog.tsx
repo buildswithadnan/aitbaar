@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useActionState, useId, useRef, useState } from "react";
 import { CheckCircle2, Clock, ExternalLink, FileText, ListOrdered, X } from "lucide-react";
-import { Button, Field, Input, Notice, Select, Textarea } from "@/components/ui";
-import { submitKeepingValues } from "@/components/client";
+import { Button, Field, Input, NewTabHint, Notice, Select, Textarea } from "@/components/ui";
+import { FormMessage, submitKeepingValues } from "@/components/client";
 import { LocalDateTime } from "@/components/local-time";
 import { FIELD_LABEL, FIXED_FIELDS } from "@/lib/registration/settings";
 import { SOCIAL_LABEL, type Question, type QuestionConfig } from "@/lib/registration/questions";
@@ -68,6 +68,7 @@ function TermsQuestion({ q }: { q: Question }) {
       ) : (
         <a href={cfg.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-sm font-medium text-brand underline">
           Read the terms <ExternalLink className="size-3.5" aria-hidden />
+          <NewTabHint />
         </a>
       )}
       <label className="flex items-start gap-2 text-sm">
@@ -245,8 +246,10 @@ export function RegisterDialog({ eventSlug, eventName, registration }: { eventSl
             <Result result={result} />
           ) : (
             <form onSubmit={submitKeepingValues(action)} className="space-y-4">
-              {state?.error && <Notice tone="bad">{state.error}</Notice>}
+              {/* FormMessage scrolls the error into view; the submit button is far down this scrolling dialog. */}
+              <FormMessage state={state?.ok ? null : state} />
               {waitlist && <Notice tone="warn">This event is full. You will join the waitlist and the organizer may approve you later.</Notice>}
+              <p className="text-xs text-muted">Fields marked * are required.</p>
 
               {registration.showTicketNames ? (
                 <fieldset className="space-y-2">
@@ -310,7 +313,6 @@ export function RegisterDialog({ eventSlug, eventName, registration }: { eventSl
                 </label>
               </div>
 
-              <p className="text-xs text-muted">Fields marked * are required.</p>
               <Button type="submit" className="min-h-11 w-full" disabled={pending}>
                 {pending ? "Submitting…" : waitlist ? "Join waitlist" : "Register"}
               </Button>

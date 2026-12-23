@@ -41,11 +41,13 @@ export function AttendanceToggle({
       </ActionButton>
     );
   }
+  // A disabled button cannot be focused and a tooltip is invisible on touch screens, so the reason is shown as text.
   return (
-    <span title={!canOpen ? blockedReason : undefined} className="inline-flex">
+    <span className="inline-flex flex-col items-end gap-1">
       <ActionButton action={() => openAttendanceAction(eventId, dayId)} disabled={!canOpen}>
         {dayName ? `Open ${dayName}` : "Open attendance"}
       </ActionButton>
+      {!canOpen && blockedReason && <span className="text-xs text-muted">{blockedReason}</span>}
     </span>
   );
 }
@@ -115,7 +117,7 @@ export function CheckInModeSwitch({
 }) {
   const next = mode === "EVENT_LINK" ? "DAY_LINKS" : "EVENT_LINK";
   return (
-    <span title={anyOpen ? "Close check-in on every day first" : undefined} className="inline-flex">
+    <span className="inline-flex flex-col items-end gap-1">
       <ActionButton
         variant="secondary"
         disabled={anyOpen}
@@ -128,6 +130,7 @@ export function CheckInModeSwitch({
       >
         {next === "DAY_LINKS" ? "Use a link for each day" : "Use one link for the whole event"}
       </ActionButton>
+      {anyOpen && <span className="text-xs text-muted">Close check-in on every day first</span>}
     </span>
   );
 }

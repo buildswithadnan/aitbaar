@@ -31,7 +31,8 @@ export default async function AuditLogsPage({ searchParams }: { searchParams: Pr
                 <td className={td}><Badge tone="brand">{l.action.replaceAll("_", " ").toLowerCase()}</Badge></td>
                 <td className={td}>{l.user ? l.user.name : <span className="text-muted">Participant (self-service)</span>}</td>
                 <td className={`${td} font-mono text-xs`}>{l.entityType}</td>
-                <td className={`${td} max-w-xs truncate font-mono text-xs text-muted`} title={l.metadata ? JSON.stringify(l.metadata) : undefined}>
+                {/* Wrapped, not truncated: a title tooltip is unreachable by keyboard and on touch screens. */}
+                <td className={`${td} max-w-sm font-mono text-xs break-all text-muted`}>
                   {l.metadata ? JSON.stringify(l.metadata) : "—"}
                 </td>
               </tr>

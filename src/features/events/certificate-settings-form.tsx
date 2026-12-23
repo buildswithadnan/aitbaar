@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Button, Field, Select } from "@/components/ui";
-import { FormMessage } from "@/components/client";
+import { FormMessage, submitKeepingValues } from "@/components/client";
 import { completionOffered, completionRuleText, MIN_COMPLETION_DAYS } from "@/lib/certificates/completion";
 import { certificateSettingsAction } from "./actions";
 
@@ -44,7 +44,7 @@ export function CertificateSettingsForm({ eventId, totalDays, day, completion, t
   );
 
   return (
-    <form action={action} className="space-y-6">
+    <form onSubmit={submitKeepingValues(action)} className="space-y-6">
       <FormMessage state={state} />
       <input type="hidden" name="hasCompletion" value={multi ? "1" : "0"} />
 

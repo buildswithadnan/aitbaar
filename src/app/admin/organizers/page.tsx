@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requirePageAdmin } from "@/lib/auth/authorization";
 import { listOrganizers } from "@/server/services/organizer.service";
-import { Badge, Button, EmptyState, formatDate, Input, PageHeader, Pagination, TableWrap, td, th } from "@/components/ui";
+import { Badge, Button, ButtonLink, EmptyState, formatDate, Input, PageHeader, Pagination, TableWrap, td, th } from "@/components/ui";
 
 export const metadata = { title: "Organizers" };
 
@@ -22,6 +22,7 @@ export default async function OrganizersPage({ searchParams }: { searchParams: P
         <EmptyState
           title={sp.q ? "No organizers match your search" : "No organizers yet"}
           description={sp.q ? undefined : "Organizers appear here after they create an account at /auth/register."}
+          action={sp.q ? <ButtonLink variant="secondary" href="/admin/organizers">Clear search</ButtonLink> : undefined}
         />
       ) : (
         <TableWrap>

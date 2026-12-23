@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requirePageAdmin } from "@/lib/auth/authorization";
 import { listAllEvents } from "@/server/services/organizer.service";
 import { EVENT_STATUS_LABEL } from "@/features/events/state";
-import { Badge, Button, EmptyState, formatDate, Input, PageHeader, Pagination, Select, TableWrap, td, th } from "@/components/ui";
+import { Badge, Button, ButtonLink, EmptyState, formatDate, Input, PageHeader, Pagination, Select, TableWrap, td, th } from "@/components/ui";
 import { EventStatusBadge } from "@/features/events/status-badge";
 import type { EventStatus } from "@/generated/prisma/client";
 
@@ -37,7 +37,11 @@ export default async function AdminEventsPage({
         <Button type="submit" variant="secondary">Apply</Button>
       </form>
       {items.length === 0 ? (
-        <EmptyState title="No events found" />
+        <EmptyState
+          title={sp.q || status ? "No events match your search or filter" : "No events yet"}
+          description={sp.q || status ? undefined : "Events appear here after organizers create them."}
+          action={sp.q || status ? <ButtonLink variant="secondary" href="/admin/events">Clear search and filter</ButtonLink> : undefined}
+        />
       ) : (
         <TableWrap>
           <thead>

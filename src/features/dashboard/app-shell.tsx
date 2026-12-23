@@ -32,6 +32,14 @@ export function AppShell({
           </div>
         </div>
         <DashboardNav items={items} />
+        {/* On small screens the account block is hidden, so its links (such as the public page) live here. */}
+        <div className="flex flex-wrap gap-x-4 gap-y-1 px-5 pb-3 text-sm md:hidden">
+          {links.map((l) => (
+            <Link key={l.href} href={l.href} className="inline-flex min-h-9 items-center gap-1.5 text-muted underline hover:text-ink">
+              <ExternalLink className="size-4" aria-hidden /> {l.label}
+            </Link>
+          ))}
+        </div>
         <div className="hidden border-t border-line p-4 text-sm md:mt-auto md:block">
           <p className="truncate font-medium">{user.name}</p>
           <p className="truncate text-xs text-muted">{user.email}</p>
@@ -52,7 +60,7 @@ export function AppShell({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <main className="flex-1 px-4 py-6 md:px-8 md:py-8">
+        <main id="main-content" className="flex-1 px-4 py-6 md:px-8 md:py-8">
           <div className="mx-auto max-w-6xl">{children}</div>
         </main>
         <footer className="border-t border-line px-4 py-4 md:px-8">
