@@ -21,8 +21,12 @@ Events can run over several days. Attendance is recorded per day, and the organi
 certificate for each day, a completion certificate for people who attended every day (or a minimum number of days),
 or both. Check-in uses one link for the whole event or one link per day, as the organizer chooses.
 
-Stack: Next.js (App Router), TypeScript, Tailwind CSS, Prisma 7 + Neon PostgreSQL, Better Auth, Zod,
-S3-compatible storage (Cloudflare R2), pdf-lib.
+Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Prisma 7 + Neon PostgreSQL,
+Better Auth, Zod, S3-compatible storage (Cloudflare R2 or Neon Object Storage), pdf-lib.
+
+The repository also contains an Android companion app built with Kotlin, Jetpack Compose, Room,
+ZXing and a local demo database. It is separate from the Next.js deployment and does not sync with
+Neon or the web server.
 
 ## Local setup
 
@@ -35,6 +39,9 @@ npm run dev
 ```
 
 Optional development data (refuses to run in production): `npm run db:seed`.
+
+Set `SEED_PASSWORD` before seeding to choose a known development password; otherwise the seed
+prints a randomly generated one once.
 
 ### Environment variables
 
@@ -49,8 +56,28 @@ Optional development data (refuses to run in production): `npm run db:seed`.
 | `EMAIL_SERVER_*`, `EMAIL_FROM` | SMTP for OTP codes and password reset. In development without SMTP, emails are logged to the server console |
 | `ALLOW_REGISTRATION` | Organizer (HOST) sign-up at `/auth/register`. Open by default; set to `false` to close it |
 | `REQUIRE_EMAIL_VERIFICATION` | `true` requires verified email before sign-in |
+| `SEED_PASSWORD` | Optional known password for users created by `npm run db:seed` |
 
 Secrets are never exposed through `NEXT_PUBLIC_*`.
+
+### Android companion app
+
+The Android app uses JDK 21 and the Android SDK. Open the repository in Android Studio (AGP 9.1)
+or build it from the command line:
+
+```bash
+./gradlew assembleDebug
+```
+
+On first launch, the app creates and seeds a local Room database with a demo event, participants,
+templates and certificates. It includes demo organizer and platform-admin accounts:
+
+- Organizer: `host@aitbaar.test`
+- Platform admin: `admin@aitbaar.test`
+- Password: `password123`
+
+The app is a local/offline demo; certificate rendering and PDF sharing, check-in, public event
+views, registration, verification and workspace flows run against Room rather than the Next.js API.
 
 ## Scripts
 
